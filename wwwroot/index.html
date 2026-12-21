@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f2">
+  <title>小小学习助手</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="brand-icon">✳</span><span>小小学习助手<small>你的好奇心，值得被回答</small></span></div>
+      <button class="new-chat" id="newChat">＋ &nbsp; 新建对话</button>
+      <div class="sidebar-label">最近的对话 <span>本次浏览</span></div>
+      <nav id="conversations" aria-label="对话列表"></nav>
+      <div class="sidebar-footer"><span class="status-dot"></span> 本地 AI 助手 <small>问题留在这台电脑</small></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><button class="menu" id="menu" aria-label="打开对话列表">☰</button><div><strong id="chatTitle">新的对话</strong><span class="top-sub">今天想探索什么？</span></div><span class="local-badge"><i></i> 本地运行</span></header>
+      <section class="chat-area" id="chatArea" aria-live="polite">
+        <div class="welcome" id="welcome"><div class="welcome-icon">✳</div><p class="eyebrow">HELLO, LITTLE EXPLORER</p><h1>你好，今天想知道什么？</h1><p>不管是作业上的难题，还是生活里的小好奇，<br>都可以问我。</p><div class="examples"><button data-prompt="125 × 8 - 36 等于多少？请列出步骤。"><span>✎</span><b>算一道数学题</b><small>一步一步，找到答案</small></button><button data-prompt="为什么天空是蓝色的？"><span>☼</span><b>问一个小问题</b><small>探索生活中的好奇</small></button></div></div>
+        <div class="messages" id="messages"></div>
+      </section>
+      <div class="composer-wrap"><div class="composer"><div class="preview" id="preview" hidden><img id="previewImage" alt="待发送图片"><span>图片已准备好</span><button id="removeImage" aria-label="移除图片">×</button></div><textarea id="prompt" rows="1" maxlength="4000" placeholder="输入你的问题，或者添加一张照片…"></textarea><div class="composer-actions"><label class="attach" for="imageInput">＋ <span>添加照片</span></label><input id="imageInput" type="file" accept="image/*" hidden><span class="hint" id="hint">支持拍照或从相册选择</span><button class="send" id="send" aria-label="发送消息">发送 <span>↑</span></button></div></div><p class="disclaimer">AI 也可能出错，重要的答案记得和家长或老师一起核对。</p></div>
+    </main>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
