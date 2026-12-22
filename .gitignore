@@ -3,3 +3,10 @@ obj/
 .vs/
 publish/
 *.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+App_Data/

@@ -2,23 +2,111 @@ const $ = (id) => {
   return document.getElementById(id);
 };
 
-const state = { chats: [], current: null, image: null, busy: false };
+// 侧栏只保存摘要；当前对话单独加载消息。空白草稿第一次成功回答后才写入数据库。
+const state = { chats: [], current: draft(), image: null, busy: false, sending: false };
 const sidebar = $('sidebar');
 
-function newChat() {
-  const chat = {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(),
-    title: '新的对话',
-    messages: [],
-  };
-  state.chats.unshift(chat);
-  state.current = chat;
+function draft() {
+  return { id: null, version: 0, title: '新的对话', messages: [] };
+}
+
+function clearComposer() {
   state.image = null;
   $('preview').hidden = true;
+  $('previewImage').removeAttribute('src');
   $('imageInput').value = '';
   $('prompt').value = '';
+}
+
+function showStatus(message = '') {
+  $('status').textContent = message;
+  $('status').hidden = !message;
+}
+
+function newChat() {
+  state.current = draft();
+  clearComposer();
+  showStatus();
   sidebar.classList.remove('open');
   render();
+}
+
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, { cache: 'no-store', ...options });
+  if (response.status === 204) {
+    return;
+  }
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => {
+      return null;
+    });
+    throw new Error(error?.detail || error?.error || '请求失败，请刷新列表后重试。');
+  }
+
+  return response.json();
+}
+
+async function openChat(id, keepDraft = false) {
+  const data = await requestJson('/api/conversations/' + id);
+  state.current = { ...data.conversation, messages: data.messages };
+  if (!keepDraft) {
+    clearComposer();
+  }
+  sidebar.classList.remove('open');
+}
+
+async function runHistoryAction(action) {
+  if (state.busy) {
+    return;
+  }
+
+  state.busy = true;
+  showStatus();
+  render();
+  try {
+    await action();
+  } catch (error) {
+    showStatus(error.message || '读取历史记录失败，请检查本地服务。');
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
+
+async function refreshHistory(initial = false) {
+  state.chats = await requestJson('/api/conversations');
+  const selected = state.chats.find((chat) => {
+    return chat.id === state.current.id;
+  });
+  if (selected) {
+    await openChat(selected.id, true);
+  } else if (initial && state.chats.length) {
+    await openChat(state.chats[0].id);
+  } else if (state.current.id) {
+    state.current = draft();
+    showStatus('原对话已删除。继续发送会创建新对话。');
+  }
+}
+
+async function deleteChat() {
+  const chat = state.current;
+  if (
+    !chat.id ||
+    !confirm('删除「' + chat.title + '」及全部消息？所有设备都会失去这段记录，无法撤销。')
+  ) {
+    return;
+  }
+
+  await runHistoryAction(async () => {
+    await requestJson(`/api/conversations/${chat.id}?version=${chat.version}`, {
+      method: 'DELETE',
+    });
+    state.chats = state.chats.filter((item) => {
+      return item.id !== chat.id;
+    });
+    newChat();
+  });
 }
 
 function describeToolRun({ name, output }) {
@@ -60,18 +148,28 @@ function describeToolRun({ name, output }) {
 function render() {
   $('conversations').replaceChildren();
 
+  if (!state.chats.length) {
+    const empty = document.createElement('p');
+    empty.className = 'history-empty';
+    empty.textContent = state.busy ? '请稍候…' : '第一组问答完成后会保存在这里。';
+    $('conversations').append(empty);
+  }
+
   for (const chat of state.chats) {
     const button = document.createElement('button');
-    button.className = 'conversation' + (chat === state.current ? ' active' : '');
-    button.textContent = '☰  ' + chat.title;
+    button.className = 'conversation' + (chat.id === state.current.id ? ' active' : '');
+    button.textContent = chat.title;
+    button.title = chat.title;
+    button.disabled = state.busy;
     button.onclick = () => {
-      state.current = chat;
-      sidebar.classList.remove('open');
-      render();
+      runHistoryAction(async () => {
+        await openChat(chat.id);
+      });
     };
     $('conversations').append(button);
   }
 
+  $('deleteChat').hidden = !state.current.id;
   $('chatTitle').textContent = state.current.title;
   $('welcome').hidden = state.current.messages.length > 0;
 
@@ -94,12 +192,17 @@ function render() {
     label.textContent = message.role === 'user' ? '你' : '学习助手';
 
     const bubble = document.createElement('div');
-    bubble.className = 'bubble' + (message.error ? ' error' : '');
+    bubble.className = 'bubble';
     if (message.image) {
       const img = document.createElement('img');
       img.src = 'data:image/jpeg;base64,' + message.image;
       img.alt = '上传的题目图片';
       bubble.append(img);
+    } else if (message.hadImage) {
+      const note = document.createElement('div');
+      note.className = 'image-placeholder';
+      note.textContent = '曾附图片 · 如需重新看图，请再次上传';
+      bubble.append(note);
     }
 
     // Render simple bold text without interpreting model output as HTML.
@@ -112,6 +215,10 @@ function render() {
       } else {
         bubble.append(document.createTextNode(part));
       }
+    }
+
+    if (message.truncated) {
+      bubble.append(document.createTextNode('\n\n（回答达到长度限制，可继续追问。）'));
     }
 
     body.append(label);
@@ -129,14 +236,24 @@ function render() {
     container.append(row);
   }
 
-  if (state.busy && state.pendingChat === state.current) {
+  if (state.sending) {
     const note = document.createElement('p');
     note.className = 'typing';
     note.textContent = '✳  正在思考，图片题可能需要几分钟…';
     container.append(note);
   }
 
-  $('send').disabled = state.busy;
+  for (const id of [
+    'send',
+    'prompt',
+    'imageInput',
+    'removeImage',
+    'newChat',
+    'deleteChat',
+    'refreshHistory',
+  ]) {
+    $(id).disabled = state.busy;
+  }
   $('chatArea').scrollTop = $('chatArea').scrollHeight;
 }
 
@@ -183,58 +300,61 @@ async function send() {
     image: state.image,
   };
   chat.messages.push(message);
-  if (chat.title === '新的对话') {
-    chat.title = text ? text.slice(0, 20) : '图片问题';
-  }
-
-  state.image = null;
-  $('preview').hidden = true;
-  $('imageInput').value = '';
-  $('prompt').value = '';
+  clearComposer();
+  showStatus();
   state.busy = true;
-  state.pendingChat = chat;
+  state.sending = true;
   render();
 
   try {
-    const messages = chat.messages
-      .filter((m) => {
-        return !m.error;
-      })
-      .slice(-10)
-      .map(({ role, content, image }) => {
-        return { role, content, image };
-      });
-
-    const response = await fetch('/api/chat', {
+    // 只发送当前问题，可信的历史由服务器按 conversationId 读取。
+    const data = await requestJson('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({
+        conversationId: chat.id,
+        version: chat.version,
+        messages: [message],
+      }),
     });
-    const data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.detail || data.error || '请求失败，请重试。');
-    }
+    Object.assign(chat, data.conversation);
+    state.chats = state.chats.filter((item) => {
+      return item.id !== chat.id;
+    });
+    state.chats.unshift(data.conversation);
 
     chat.messages.push({
       role: 'assistant',
       toolRuns: data.toolRuns,
-      content: data.answer + (data.truncated ? '\n\n（回答达到长度限制，可继续追问。）' : ''),
+      content: data.answer,
+      truncated: data.truncated,
     });
   } catch (error) {
-    chat.messages.push({
-      role: 'assistant',
-      content: error.message || '连接失败，请检查网络。',
-      error: true,
-    });
+    chat.messages.pop();
+    $('prompt').value = text;
+    if (message.image) {
+      showImage(message.image);
+    }
+    showStatus(error.message || '连接失败，请检查网络。');
   } finally {
     state.busy = false;
-    state.pendingChat = null;
+    state.sending = false;
     render();
   }
 }
 
+function showImage(image) {
+  state.image = image;
+  $('previewImage').src = 'data:image/jpeg;base64,' + image;
+  $('preview').hidden = false;
+}
+
 $('newChat').onclick = newChat;
+$('refreshHistory').onclick = () => {
+  runHistoryAction(refreshHistory);
+};
+$('deleteChat').onclick = deleteChat;
 
 $('menu').onclick = () => {
   return sidebar.classList.toggle('open');
@@ -257,6 +377,7 @@ $('prompt').addEventListener('keydown', (event) => {
 $('removeImage').onclick = () => {
   state.image = null;
   $('preview').hidden = true;
+  $('previewImage').removeAttribute('src');
   $('imageInput').value = '';
 };
 
@@ -265,10 +386,13 @@ $('imageInput').onchange = async (event) => {
     return;
   }
 
+  const chat = state.current;
+  const file = event.target.files[0];
   try {
-    state.image = await prepareImage(event.target.files[0]);
-    $('previewImage').src = 'data:image/jpeg;base64,' + state.image;
-    $('preview').hidden = false;
+    const image = await prepareImage(file);
+    if (chat === state.current && event.target.files[0] === file) {
+      showImage(image);
+    }
   } catch (error) {
     alert(error.message || '无法读取图片，请尝试使用 JPG 或 PNG。');
     event.target.value = '';
@@ -277,9 +401,13 @@ $('imageInput').onchange = async (event) => {
 
 document.querySelectorAll('[data-prompt]').forEach((button) => {
   button.onclick = () => {
-    $('prompt').value = button.dataset.prompt;
-    $('prompt').focus();
+    if (!state.busy) {
+      $('prompt').value = button.dataset.prompt;
+      $('prompt').focus();
+    }
   };
 });
 
-newChat();
+runHistoryAction(async () => {
+  await refreshHistory(true);
+});

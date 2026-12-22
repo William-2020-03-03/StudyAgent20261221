@@ -1,6 +1,14 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = StudyDbContext.ConnectionString(builder.Environment.ContentRootPath);
+builder.Services.AddDbContext<StudyDbContext>(options =>
+{
+    options.UseSqlite(connectionString);
+});
+builder.Services.AddScoped<ConversationStore>();
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -15,11 +23,47 @@ builder.Services.AddHttpClient("ollama", client =>
 
 var app = builder.Build();
 
+// 首次启动建表。以后只应用尚未执行的迁移，保留已保存的对话。
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<StudyDbContext>();
+    await db.Database.MigrateAsync();
+}
+
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    await next();
+});
+
+app.MapGet("/api/conversations", async (ConversationStore store, CancellationToken ct) =>
+{
+    return Results.Ok(await store.ListAsync(ct));
+});
+
+app.MapGet("/api/conversations/{id:guid}", async (Guid id, ConversationStore store, CancellationToken ct) =>
+{
+    var details = await store.GetAsync(id, ct);
+    return details == null ? Results.NotFound() : Results.Ok(details);
+});
+
+app.MapDelete("/api/conversations/{id:guid}", async (
+    Guid id, int version, ConversationStore store, CancellationToken ct) =>
+{
+    if (!await store.DeleteAsync(id, version, ct))
+    {
+        return Results.Problem("对话已更新或删除，请刷新列表。", statusCode: 409);
+    }
+
+    return Results.NoContent();
+});
+
 app.MapPost("/api/chat", async (
     ChatRequest request,
+    ConversationStore store,
     IHttpClientFactory factory,
     IConfiguration config,
     CancellationToken cancellationToken) =>
@@ -34,7 +78,10 @@ app.MapPost("/api/chat", async (
                    m.Content.Length > 4000 ||
                    m.Image?.Length > 8_000_000;
         }) ||
-        request.Messages[^1].Role != "user")
+        request.Messages[^1].Role != "user" ||
+        (request.ConversationId != null && request.Version is null or <= 0) ||
+        (request.ConversationId == null && request.Version is not (null or 0)) ||
+        (request.Version != null && request.Messages.Count != 1))
     {
         return Results.BadRequest(new
         {
@@ -48,8 +95,40 @@ app.MapPost("/api/chat", async (
         var model = config["Ollama:Model"] ?? "qwen3-vl:8b-instruct";
         var agent = new ChatAgent(client, model);
 
-        var reply = await agent.ReplyAsync(request.Messages, cancellationToken);
-        return Results.Ok(reply);
+        // 旧客户端不提供 version，保留原来的无状态调用方式。
+        if (request.Version == null)
+        {
+            return Results.Ok(await agent.ReplyAsync(request.Messages, cancellationToken));
+        }
+
+        var question = request.Messages.Single();
+        var conversation = await store.OpenAsync(
+            request.ConversationId, request.Version.Value, question, cancellationToken);
+        if (conversation == null)
+        {
+            return Results.Problem("找不到这段对话，请刷新列表。", statusCode: 404);
+        }
+
+        var history = await store.BuildContextAsync(conversation, question, cancellationToken);
+        var reply = await agent.ReplyAsync(history, cancellationToken);
+        var saved = await store.SaveTurnAsync(conversation, question, reply, cancellationToken);
+
+        return Results.Ok(new
+        {
+            conversation = saved,
+            reply.Answer,
+            reply.Truncated,
+            reply.ToolRuns,
+            reply.Calculations
+        });
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        return Results.Problem("这段对话已在其他页面更新或删除，请刷新后重新提问。", statusCode: 409);
+    }
+    catch (Exception ex) when (ex is DbUpdateException or Microsoft.Data.Sqlite.SqliteException)
+    {
+        return Results.Problem("无法读写本机对话记录，请检查存储空间后重试。", statusCode: 500);
     }
     catch (InvalidDataException ex)
     {
@@ -72,4 +151,4 @@ app.MapPost("/api/chat", async (
 
 app.Run();
 
-record ChatRequest(List<ChatMessage>? Messages);
+record ChatRequest(List<ChatMessage>? Messages, Guid? ConversationId = null, int? Version = null);

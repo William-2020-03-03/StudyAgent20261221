@@ -19,20 +19,21 @@
         </div>
         <button class="new-chat" id="newChat">＋ &nbsp; 新建对话</button>
         <div class="sidebar-label">
-          最近的对话
-          <span>本次浏览</span>
+          历史对话
+          <button id="refreshHistory" type="button">刷新列表</button>
         </div>
         <nav id="conversations" aria-label="对话列表"></nav>
+        <button id="deleteChat" type="button" hidden>删除当前对话</button>
         <div class="sidebar-footer">
           <span class="status-dot"></span>
           本地 AI 助手
-          <small>问题留在这台电脑</small>
+          <small>访问此服务的设备共享历史</small>
         </div>
       </aside>
       <main class="main">
         <header class="topbar">
           <button class="menu" id="menu" aria-label="打开对话列表">☰</button>
-          <div>
+          <div class="title-wrap">
             <strong id="chatTitle">新的对话</strong>
             <span class="top-sub">今天想探索什么？</span>
           </div>
@@ -79,6 +80,7 @@
           <div class="messages" id="messages"></div>
         </section>
         <div class="composer-wrap">
+          <div id="status" role="status" hidden></div>
           <div class="composer">
             <div class="preview" id="preview" hidden>
               <img id="previewImage" alt="待发送图片" />
@@ -104,7 +106,9 @@
               </button>
             </div>
           </div>
-          <p class="disclaimer">AI 也可能出错，重要的答案记得和家长或老师一起核对。</p>
+          <p class="disclaimer">
+            文字和工具记录保存在本机，照片不保存。AI 的答案请和家长或老师核对。
+          </p>
         </div>
       </main>
     </div>

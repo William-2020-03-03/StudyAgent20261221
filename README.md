@@ -8,7 +8,7 @@
 iPhone 浏览器 → 家庭 Wi-Fi → ASP.NET Core（电脑）→ Ollama（同一台电脑）→ 本地模型
 ```
 
-题目和图片由你的电脑本地处理；首次下载模型需要联网。网页不会将聊天或图片写入数据库或浏览器的长期存储；刷新或关闭页面后对话会消失。页面在打开期间使用内存保存对话。模型可能看错题或算错，请核对重要答案。
+题目和图片由你的电脑本地处理。首次下载模型和还原依赖需要联网。完成的问答和工具记录保存在运行网站的电脑上，刷新后可继续。照片只供当次提问使用，图片中的文字可能出现在已保存的回答里。模型可能看错题或算错，请核对重要答案。
 
 ## 第一课：模型如何使用计算器
 
@@ -38,7 +38,7 @@ iPhone 浏览器 → 家庭 Wi-Fi → ASP.NET Core（电脑）→ Ollama（同�
 }
 ```
 
-此时文字内容为空也正常。C# 算出 `1300`，把算式和结果发回模型。工具结果只在这次后端循环中传递。网页把计算记录和模型讲解分开展示，后续追问仍发送原来的文字和图片历史。工具调用会增加模型往返次数，图片题可能更慢。为容纳工具说明和返回记录，单次模型请求的上下文设置由 2048 调整为 4096。
+此时文字内容为空也正常。C# 算出 `1300`，把算式和结果发回模型。网页把计算记录和模型讲解分开展示。后续追问只带最近的文字记录和当次图片。工具调用会增加模型往返次数，图片题可能更慢。单次模型请求的上下文设置为 4096 个 token。
 
 ### 不启动网站也能练习
 
@@ -99,10 +99,49 @@ dotnet run --project tests/AgentChecks.csproj
 
 真实模型可能合并、拆分或跳过工具调用。以断点和网页实际记录为准。想稳定复现上面两条路径，可以看 [tests/Program.cs](tests/Program.cs) 里的 `mixed` 和 `chained`。它们预设模型的决定，调用真实的本地工具并检查传回的 JSON。
 
+## 第三课 3.1　让对话跨重启保存
+
+第一步先保存历史。点击“新建对话”只创建页面草稿，第一组问答成功后才出现在侧栏。再次打开网站会载入最近更新的对话，也可以选择其他历史继续追问。没有自动提取个人资料、跨对话检索或“我的记忆”页面。
+
+### 从数据到模型
+
+1. [StudyDbContext.cs](History/StudyDbContext.cs) 定义三张表。`Users` 里预置一个用户，`Conversations.UserId` 表示对话归属，`Messages.ConversationId` 表示消息归属。`Position` 决定问答顺序，每组问答令 `Version` 增加 1。
+2. [Program.cs](Program.cs) 用 `AddDbContext` 注册 EF Core，启动时用 `MigrateAsync` 应用 [迁移](History/Migrations)。首次启动自动创建项目内容根目录下的 `App_Data/study.db`，无需安装 SQLite 服务或手动建表。以同一目录重启即可继续使用。
+3. [app.js](wwwroot/app.js) 用 `GET /api/conversations` 加载侧栏摘要，点击后用 `GET /api/conversations/{id}` 读取完整历史。网页发送 `POST /api/chat` 时只提交当前问题。历史由后端读取。
+
+   ```json
+   {
+     "conversationId": null,
+     "version": 0,
+     "messages": [
+       {
+         "role": "user",
+         "content": "我有 7 个苹果。",
+         "image": null
+       }
+     ]
+   }
+   ```
+
+4. 追问时使用上次响应的 `conversation.id` 和 `conversation.version`。只有旧客户端同时省略这两个字段时才走原来的无状态接口，不写入历史。
+5. [ConversationStore.cs](History/ConversationStore.cs) 的 `BuildContextAsync` 只取当前对话最近 9 条文字，加当前问题交给原来的 `ChatAgent.ReplyAsync`。模型返回后，`SaveTurnAsync` 在同一事务中更新对话、写入问题和回答。两次 `SaveChangesAsync` 分别检查版本和写入消息，直到 `CommitAsync` 才一起生效。模型失败时问题会回到输入框。如果网络中断，请先刷新列表确认是否已经保存。
+6. 在另一台设备上修改了同一段对话时，旧页面可能收到 HTTP 409。点“刷新列表”加载新版本后再发送。删除当前对话需确认，并通过 `DELETE /api/conversations/{id}?version=...` 一起删除对应消息。
+
+### 在 Visual Studio 中自己验证
+
+- 在 `Program.cs` 调用 `BuildContextAsync` 和 `SaveTurnAsync` 的位置打断点。在 `ConversationStore.cs` 的 `CommitAsync` 再打一个断点。
+- 用 F5 启动，新建对话问“请算 3 + 4”。第一次检查 `request.Version` 为 0，`history.Count` 为 1。提交后检查 `saved.Id` 和 `saved.Version`。
+- 用 Ctrl+F5 刷新浏览器页面，或者用 Shift+F5 停止调试再按 F5 启动。打开原对话追问“刚才的结果再加 5 呢？”。在调用模型之前展开 `history`，应看到之前的问题、回答和本次追问，`Count` 为 3。新建另一段对话，第一次提问应只看到 1 条。
+- 不需要启动网站也能运行 `dotnet run --project tests/AgentChecks.csproj`。[历史测试](tests/HistoryChecks.cs) 使用独立的临时 SQLite 文件，关闭连接后重新打开，验证恢复、消息顺序、上下文限制、版本冲突和级联删除。
+
+### 数据范围
+
+当前只有一个共享档案，没有登录。能访问网站的设备都能查看和删除同一份对话。仅本机测试时用 localhost。数据库未加密，保存在网站目录的 `App_Data`，不在 `wwwroot` 内。该目录已排除在 Git 和项目发布内容之外。换机只拉取代码不会带走历史记录。需要搬迁时先停止网站，备份整个 `App_Data` 目录，再转移到新电脑相同位置，避免覆盖当地已有记录。
+
 ## 在新 Windows 电脑上安装
 
 1. 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 [Ollama for Windows](https://ollama.com/download/windows)。
-2. 将整个项目目录复制到新电脑，例如 `C:\AIStudy\StudyAgent20261221`。不需要复制 `bin`、`obj` 或 `.git`。
+2. 将项目代码复制到新电脑，例如 `C:\AIStudy\StudyAgent20261221`。保留 `History/Migrations`。不需要复制 `bin`、`obj` 或 `.git`，如不打算转移历史，请排除 `App_Data`。
 3. 启动 Ollama。打开一个新的 PowerShell 窗口，下载模型：
 
    ```powershell
@@ -142,5 +181,4 @@ dotnet run --urls http://0.0.0.0:5080
 - 模型名和本机 Ollama 地址可在 `appsettings.json` 修改；修改后重启网页。Ollama 只需监听本机，不需要向家庭网络开放 11434 端口。
 - 如果看到无法连接 Ollama，请确认 Ollama 已启动，且 `ollama list` 中有配置的模型。
 - 本机 Intel 集显测试采用 CPU：短文字约几十秒，图片可能超过两分钟；换有兼容独显的电脑后应重新测试。
-- 页面会保留最近 10 条消息作为上下文，刷新或关闭即清空。图片经浏览器缩放后发送给本地模型，过于模糊或复杂的题目请重新拍摄。
-- Windows 防火墙规则、Ollama 自身的日志以及系统临时文件由各自的软件管理；本项目不主动保存聊天和上传图片。
+- 侧栏加载已保存的问答。以前版本只存在旧页面内存里的消息无法自动恢复。照片经浏览器缩放后供当次模型请求使用，后续看图请重新上传。

@@ -151,6 +151,7 @@ Check(webReply.GetProperty("toolRuns")[0].GetProperty("output").GetProperty("dat
 await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "unknown")), "不支持的工具");
 await ExpectRejection(new FakeOllama(calculate, calculate, calculate, calculate), "次数过多");
 Console.WriteLine("All offline tool and agent checks passed.");
+await HistoryChecks.RunAsync();
 
 static JsonElement Json(string json)
 {
