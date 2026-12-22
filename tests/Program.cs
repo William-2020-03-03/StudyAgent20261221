@@ -172,7 +172,7 @@ static async Task<ChatReply> Ask(FakeOllama handler, string question, string? im
 {
     using var client = new HttpClient(handler) { BaseAddress = new Uri("http://offline.invalid") };
     var agent = new ChatAgent(client, "test-model");
-    return await agent.ReplyAsync([new ChatMessage("user", question, image)], CancellationToken.None);
+    return await agent.ReplyAsync([new ChatMessage("user", question, image)], [], CancellationToken.None);
 }
 
 static async Task ExpectRejection(FakeOllama handler, string reason)

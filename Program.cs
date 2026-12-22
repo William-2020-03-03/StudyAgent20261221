@@ -9,6 +9,8 @@ builder.Services.AddDbContext<StudyDbContext>(options =>
     options.UseSqlite(connectionString);
 });
 var queueExtraction = builder.Configuration.GetValue("MemoryExtraction:Enabled", true);
+var retrievalEnabled = builder.Configuration.GetValue("MemoryRetrieval:Enabled", true);
+builder.Services.AddScoped<MemoryRetriever>();
 builder.Services.AddScoped(services =>
 {
     var db = services.GetRequiredService<StudyDbContext>();
@@ -81,6 +83,7 @@ app.MapDelete("/api/conversations/{id:guid}", async (
 app.MapPost("/api/chat", async (
     ChatRequest request,
     ConversationStore store,
+    MemoryRetriever retriever,
     IHttpClientFactory factory,
     CancellationToken cancellationToken) =>
 {
@@ -113,7 +116,7 @@ app.MapPost("/api/chat", async (
         // 旧客户端不提供 version，保留原来的无状态调用方式。
         if (request.Version == null)
         {
-            return Results.Ok(await agent.ReplyAsync(request.Messages, cancellationToken));
+            return Results.Ok(await agent.ReplyAsync(request.Messages, [], cancellationToken));
         }
 
         var question = request.Messages.Single();
@@ -125,7 +128,12 @@ app.MapPost("/api/chat", async (
         }
 
         var history = await store.BuildContextAsync(conversation, question, cancellationToken);
-        var reply = await agent.ReplyAsync(history, cancellationToken);
+
+        // 3.3 每次提问只检索一次。用户归属来自服务端已检查的对话。
+        var memories = retrievalEnabled
+            ? await retriever.RetrieveAsync(conversation.UserId, cancellationToken)
+            : [];
+        var reply = await agent.ReplyAsync(history, memories, cancellationToken);
         var saved = await store.SaveTurnAsync(conversation, question, reply, cancellationToken);
 
         return Results.Ok(new

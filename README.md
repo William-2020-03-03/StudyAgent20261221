@@ -182,7 +182,36 @@ FROM Memories ORDER BY UpdatedAtUtc DESC;
 
 默认开启，只处理新保存的问答，跳过只有图片和网页默认提示语的消息。不会追溯扫描以前的历史。后台与聊天共享本机模型，连续追问时可能变慢。将 [appsettings.json](appsettings.json) 的 `MemoryExtraction.Enabled` 改为 `false` 后重启，可暂停后台处理并停止新建任务。已有数据保留，重新开启后继续处理待办。
 
-3.2 只负责提取和保存。3.3 再把审核通过或自动生效的记忆加入新对话，后续“我的记忆”页面负责审核和管理。当前新建对话不会读取 `Memories`。可用 [离线测试](tests/MemoryChecks.cs) 观察模拟提取、重试和删除逻辑。
+3.2 负责提取和保存，3.3 负责读取和使用。后续“我的记忆”页面将负责审核和管理。可用 [离线测试](tests/MemoryChecks.cs) 观察模拟提取、重试和删除逻辑。
+
+## 第三课 3.3　Memory Retrieval 和 Context Injection
+
+**记忆检索**是在回答前，从 `Memories` 表取出当前用户已生效的学习信息。**上下文注入**是把这些信息写进本次发给模型的 `system` 消息。两步都在 C# 中完成，无需额外调用模型，也不改变模型权重。
+
+```text
+当前对话 ID → BuildContextAsync → 最近 9 条文字 + 当前问题 ───────┐
+                                                              ↓
+当前用户 ID → RetrieveAsync     → 学习偏好 → BuildSystemPrompt → ChatAgent → Ollama
+```
+
+### 从代码看一次提问
+
+1. [Program.cs](Program.cs) 先确认对话归属，再用 `conversation.UserId` 调用 [MemoryRetriever.RetrieveAsync](Memory/MemoryRetriever.cs)。对话 ID 会随新建对话改变，同一用户的 ID 保持不变。旧版无状态请求不读取个人记忆。
+2. 检索只取 `Status == Active` 的 `Key` 和 `Value`。当前只有三个允许的类别，每类至多一条生效记录，因此每次都读取这几项，暂时无需向量检索。读写共用 [MemoryPolicy.IsAllowedValue](Memory/MemoryPolicy.cs) 校验取值，防止任意文本进入系统提示词。
+3. [ChatAgent.BuildSystemPrompt](ChatAgent.cs) 把学科、回答偏好和已确认的年级转成中文，追加到原有指令中。没有可用记忆时直接返回原始指令。提示词要求模型优先参考用户本次明确表达的偏好，缺乏依据时别猜。
+4. `ReplyAsync` 在工具循环外构造一次 `messages`。每轮调用模型都带上同一份系统提示词。保存时仍然只写入用户提问和助手回答，不会多出一条系统聊天记录。模型的自然语言回答本身可能提到偏好。
+
+### 在 Visual Studio 验证跨对话记忆
+
+1. 在对话 A 输入“我最喜欢英语。我读五年级。以后请分步骤回答。”等待 3.2 的后台任务提交，并确认提取结果。以没有其他记忆的档案为例，预期学科和回答偏好为 `Active`，年级为 `PendingReview`。模型可能漏提取，任务完成也可能没有产生记忆。
+2. 保留 A，**新建对话 B**，问“我最喜欢哪一科？我是几年级？”在同一对话中提问时，历史原文也可能给出答案，难以验证信息来源。
+3. 在 `Program.cs` 的 `var reply = await agent.ReplyAsync(history, memories, cancellationToken);` 打断点。检查 `history.Count` 是否为 1，再展开 `memories` 确认只有已生效的条目。
+4. 在 `ChatAgent.cs` 的 `var systemPrompt = BuildSystemPrompt(memories);` 处按 F11 查看拼接过程。到 `await AskModelAsync(messages, cancellationToken)` 时检查 `messages[0].Content`。上述示例应包含“喜欢的学科：英语”和“回答偏好：分步骤”，不包含“所在年级：五年级”。`messages[1]` 是本次提问。这里可以验证程序送给模型的内容，模型回答是否准确要另外观察。
+5. 要做对照实验，可将 [appsettings.json](appsettings.json) 的 `MemoryRetrieval.Enabled` 改为 `false` 后重启，另建对话问同样的问题，检查系统提示词。改回 `true` 后重启即可恢复。这个开关控制读取，`MemoryExtraction.Enabled` 单独控制后台提取和任务创建。两个开关均不删除已有数据。
+
+当前设备共用同一个用户档案，同一网站的不同访问者也会共用这些学习偏好。删除记忆的来源对话后，下一次检索不再读取对应记录。当前对话已有的文字仍按 3.1 的上下文规则发送。
+
+离线验证见 [MemoryChecks.VerifyRetrievalAsync](tests/MemoryChecks.cs)。测试检查发送给模拟 Ollama 的实际 JSON、跨用户隔离、工具多轮调用、待审核和非法取值过滤，以及删除后的重新检索。
 
 ## 在新 Windows 电脑上安装
 

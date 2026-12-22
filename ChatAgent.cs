@@ -9,7 +9,8 @@ internal sealed class ChatAgent(HttpClient client, string model)
     private const int MaxCallsPerRound = 4;
 
     private const string Instructions =
-        "你是一位帮助小学五年级学生学习的中文助手。直接回答，数学题给出答案和简洁步骤，生活问题用简单易懂的语言回答。" +
+        "你是一位帮助小学生学习的中文助手。默认按小学高年级的理解水平讲解。直接回答，数学题给出答案和简洁步骤，生活问题用简单易懂的语言回答。" +
+        "用户询问自己的情况时，只依据当前对话和已知的学习信息回答。没有依据就说不知道，不猜测年级或喜好。" +
         "根据问题自行决定是否调用工具。四则运算用 calculate，查英文单词用 lookup_word，日期和星期用 date_math。" +
         "一个问题可以用多个工具。互不依赖的请求可放在同一轮；需要上一步结果时，等工具返回后再发起下一轮。" +
         "遇到今天、明天或昨天，使用 today 和相应天数，不猜当前日期。查词未收录时说明词库限制。" +
@@ -23,9 +24,12 @@ internal sealed class ChatAgent(HttpClient client, string model)
 
     public async Task<ChatReply> ReplyAsync(
         IReadOnlyList<ChatMessage> history,
+        IReadOnlyList<MemoryFact> memories,
         CancellationToken cancellationToken)
     {
-        var messages = new List<OllamaMessage> { new("system", Instructions) };
+        // 只在进入工具循环前注入一次，不修改原始聊天记录。
+        var systemPrompt = BuildSystemPrompt(memories);
+        var messages = new List<OllamaMessage> { new("system", systemPrompt) };
         foreach (var item in history)
         {
             messages.Add(new OllamaMessage(
@@ -85,6 +89,37 @@ internal sealed class ChatAgent(HttpClient client, string model)
 
             // 4. 下一轮模型能看到所有工具结果，可以回答或继续请求工具。
         }
+    }
+
+    private static string BuildSystemPrompt(IReadOnlyList<MemoryFact> memories)
+    {
+        if (memories.Count == 0)
+        {
+            return Instructions;
+        }
+
+        var lines = new List<string>
+        {
+            Instructions,
+            "以下是用户之前提供的学习信息。只在相关时参考，不要主动复述。若与本次明确表达的情况或偏好冲突，以本次为准。"
+        };
+        foreach (var memory in memories)
+        {
+            switch (memory.Key)
+            {
+                case "FavoriteSubject":
+                    lines.Add($"- 喜欢的学科：{memory.Value}");
+                    break;
+                case "AnswerStyle":
+                    lines.Add($"- 回答偏好：{memory.Value}");
+                    break;
+                case "Grade":
+                    lines.Add($"- 所在年级：{memory.Value}");
+                    break;
+            }
+        }
+
+        return string.Join("\n", lines);
     }
 
     private async Task<OllamaResponse> AskModelAsync(
