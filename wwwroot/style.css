@@ -267,6 +267,16 @@ button {
   color: #59705f;
   margin: 5px 0 9px;
 }
+.calculation {
+  background: #eef5eb;
+  color: #315d44;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 .bubble {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

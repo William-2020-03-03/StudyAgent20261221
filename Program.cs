@@ -1,6 +1,4 @@
-using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,7 +28,8 @@ app.MapPost("/api/chat", async (
         request.Messages.Count is < 1 or > 20 ||
         request.Messages.Any(m =>
         {
-            return m.Role is not ("user" or "assistant") ||
+            return m is null ||
+                   m.Role is not ("user" or "assistant") ||
                    string.IsNullOrWhiteSpace(m.Content) ||
                    m.Content.Length > 4000 ||
                    m.Image?.Length > 8_000_000;
@@ -43,66 +42,22 @@ app.MapPost("/api/chat", async (
         });
     }
 
-    var messages = new List<OllamaMessage>
-    {
-        new(
-            "system",
-            "你是一位帮助小学五年级学生学习的中文助手。" +
-            "直接回答问题，数学题给出答案和简洁步骤；生活问题用简单易懂的语言回答。" +
-            "仔细读图并核对计算，不确定时诚实说明，不要编造。" +
-            "如果图片文字看不清，请请求重新拍照。",
-            null)
-    };
-
-    messages.AddRange(request.Messages.Select(m =>
-    {
-        return new OllamaMessage(
-            m.Role,
-            m.Content,
-            string.IsNullOrEmpty(m.Image) ? null : [m.Image]);
-    }));
-
     try
     {
         var client = factory.CreateClient("ollama");
-        using var response = await client.PostAsJsonAsync("/api/chat", new
-        {
-            model = config["Ollama:Model"] ?? "qwen3-vl:8b-instruct",
-            messages,
-            stream = false,
-            options = new
-            {
-                num_ctx = 2048,
-                num_predict = 512
-            }
-        }, cancellationToken);
+        var model = config["Ollama:Model"] ?? "qwen3-vl:8b-instruct";
+        var agent = new ChatAgent(client, model);
 
-        if (!response.IsSuccessStatusCode)
-        {
-            var detail = await response.Content.ReadAsStringAsync(cancellationToken);
-            app.Logger.LogWarning(
-                "Ollama returned {Status}: {Detail}",
-                response.StatusCode,
-                detail);
-
-            return Results.Problem(
-                "本地模型无法处理请求。请检查 Ollama 是否启动以及模型是否已下载。",
-                statusCode: 502);
-        }
-
-        var result = await response.Content.ReadFromJsonAsync<OllamaResponse>(
-            cancellationToken: cancellationToken);
-
-        if (string.IsNullOrWhiteSpace(result?.Message?.Content))
-        {
-            return Results.Problem("模型没有返回内容，请重试。", statusCode: 502);
-        }
-
-        return Results.Ok(new
-        {
-            answer = result.Message.Content,
-            truncated = result.DoneReason == "length"
-        });
+        var reply = await agent.ReplyAsync(request.Messages, cancellationToken);
+        return Results.Ok(reply);
+    }
+    catch (InvalidDataException ex)
+    {
+        return Results.Problem(ex.Message, statusCode: 502);
+    }
+    catch (JsonException)
+    {
+        return Results.Problem("本地模型返回了无法解析的消息，请重试。", statusCode: 502);
     }
     catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
     {
@@ -118,11 +73,3 @@ app.MapPost("/api/chat", async (
 app.Run();
 
 record ChatRequest(List<ChatMessage>? Messages);
-
-record ChatMessage(string Role, string Content, string? Image);
-
-record OllamaMessage(string Role, string Content, string[]? Images);
-
-record OllamaResponse(
-    OllamaMessage? Message,
-    [property: JsonPropertyName("done_reason")] string? DoneReason);

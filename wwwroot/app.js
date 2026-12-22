@@ -78,7 +78,21 @@ function render() {
       }
     }
 
-    body.append(label, bubble);
+    body.append(label);
+
+    // 只展示后端实际执行的记录，和模型自己写的回答分开。
+    for (const calculation of message.calculations ?? []) {
+      const note = document.createElement('div');
+      note.className = 'calculation';
+      if (calculation.error) {
+        note.textContent = '计算器提示：' + calculation.error;
+      } else {
+        note.textContent = '本地计算器：' + calculation.expression + ' = ' + calculation.result;
+      }
+      body.append(note);
+    }
+
+    body.append(bubble);
     row.append(avatar, body);
     container.append(row);
   }
@@ -172,6 +186,7 @@ async function send() {
 
     chat.messages.push({
       role: 'assistant',
+      calculations: data.calculations,
       content: data.answer + (data.truncated ? '\n\n（回答达到长度限制，可继续追问。）' : ''),
     });
   } catch (error) {
