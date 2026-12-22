@@ -9,6 +9,8 @@ internal sealed class StudyDbContext(DbContextOptions<StudyDbContext> options) :
     public DbSet<StudyUser> Users => Set<StudyUser>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<SavedMessage> Messages => Set<SavedMessage>();
+    public DbSet<MemoryJob> MemoryJobs => Set<MemoryJob>();
+    public DbSet<StudyMemory> Memories => Set<StudyMemory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,6 +26,20 @@ internal sealed class StudyDbContext(DbContextOptions<StudyDbContext> options) :
         message.HasOne<Conversation>().WithMany().HasForeignKey(m => m.ConversationId)
             .OnDelete(DeleteBehavior.Cascade);
         message.HasIndex(m => new { m.ConversationId, m.Position }).IsUnique();
+
+        var job = modelBuilder.Entity<MemoryJob>();
+        job.HasKey(j => j.SourceMessageId);
+        job.HasOne(j => j.SourceMessage).WithOne().HasForeignKey<MemoryJob>(j => j.SourceMessageId)
+            .OnDelete(DeleteBehavior.Cascade);
+        job.Property(j => j.Status).HasConversion<string>();
+        job.HasIndex(j => new { j.Status, j.NextAttemptUtc });
+
+        var memory = modelBuilder.Entity<StudyMemory>();
+        memory.HasOne<StudyUser>().WithMany().HasForeignKey(m => m.UserId);
+        memory.HasOne<SavedMessage>().WithMany().HasForeignKey(m => m.SourceMessageId)
+            .OnDelete(DeleteBehavior.Cascade);
+        memory.Property(m => m.Status).HasConversion<string>();
+        memory.HasIndex(m => new { m.UserId, m.Key, m.Status }).IsUnique();
     }
 
     public static string ConnectionString(string root)

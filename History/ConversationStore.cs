@@ -3,7 +3,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 // 每个 HTTP 请求使用独立的 DbContext。UserId 由服务端指定，不接受浏览器传入的用户 ID。
-internal sealed class ConversationStore(StudyDbContext db, int userId = StudyDbContext.DefaultUserId)
+internal sealed class ConversationStore(
+    StudyDbContext db,
+    int userId = StudyDbContext.DefaultUserId,
+    bool queueExtraction = true)
 {
     private const int ContextLimit = 10;
 
@@ -112,7 +115,7 @@ internal sealed class ConversationStore(StudyDbContext db, int userId = StudyDbC
         conversation.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
 
-        db.Messages.Add(new SavedMessage
+        var source = new SavedMessage
         {
             ConversationId = conversation.Id,
             Position = position + 1,
@@ -120,7 +123,14 @@ internal sealed class ConversationStore(StudyDbContext db, int userId = StudyDbC
             Role = "user",
             Content = question.Content,
             HadImage = !string.IsNullOrEmpty(question.Image)
-        });
+        };
+        db.Messages.Add(source);
+
+        // EF 在插入消息后自动填入任务的外键。两者一起提交或回滚。
+        if (queueExtraction && !(source.HadImage && source.Content == "请读出图片中的内容，并回答问题。"))
+        {
+            db.MemoryJobs.Add(new MemoryJob { SourceMessage = source });
+        }
 
         db.Messages.Add(new SavedMessage
         {

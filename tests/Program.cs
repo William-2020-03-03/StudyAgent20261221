@@ -152,6 +152,7 @@ await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "unknown")),
 await ExpectRejection(new FakeOllama(calculate, calculate, calculate, calculate), "次数过多");
 Console.WriteLine("All offline tool and agent checks passed.");
 await HistoryChecks.RunAsync();
+await MemoryChecks.RunAsync();
 
 static JsonElement Json(string json)
 {
@@ -199,6 +200,7 @@ static void Check(bool passed, string description)
 internal sealed class FakeOllama(params string[] responses) : HttpMessageHandler
 {
     public List<JsonElement> Requests { get; } = [];
+    public Func<Task>? BeforeReply { get; init; }
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
@@ -206,6 +208,10 @@ internal sealed class FakeOllama(params string[] responses) : HttpMessageHandler
     {
         var json = await request.Content!.ReadAsStringAsync(cancellationToken);
         Requests.Add(JsonSerializer.Deserialize<JsonElement>(json));
+        if (BeforeReply != null)
+        {
+            await BeforeReply();
+        }
 
         return new HttpResponseMessage(HttpStatusCode.OK)
         {

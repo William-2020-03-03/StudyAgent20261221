@@ -101,7 +101,7 @@ dotnet run --project tests/AgentChecks.csproj
 
 ## 第三课 3.1　让对话跨重启保存
 
-第一步先保存历史。点击“新建对话”只创建页面草稿，第一组问答成功后才出现在侧栏。再次打开网站会载入最近更新的对话，也可以选择其他历史继续追问。没有自动提取个人资料、跨对话检索或“我的记忆”页面。
+第一步先保存历史。点击“新建对话”只创建页面草稿，第一组问答成功后才出现在侧栏。再次打开网站会载入最近更新的对话，也可以选择其他历史继续追问。历史记录保留完整问答，3.2 的记忆提取只保留少量学习信息。
 
 ### 从数据到模型
 
@@ -137,6 +137,52 @@ dotnet run --project tests/AgentChecks.csproj
 ### 数据范围
 
 当前只有一个共享档案，没有登录。能访问网站的设备都能查看和删除同一份对话。仅本机测试时用 localhost。数据库未加密，保存在网站目录的 `App_Data`，不在 `wwwroot` 内。该目录已排除在 Git 和项目发布内容之外。换机只拉取代码不会带走历史记录。需要搬迁时先停止网站，备份整个 `App_Data` 目录，再转移到新电脑相同位置，避免覆盖当地已有记录。
+
+## 第三课 3.2　用 BackgroundService 在后台提取记忆
+
+先试一句“我最喜欢英语。我读五年级。以后请分步骤回答。”这条消息有两种用途。前台为孩子生成回答，后台单独分析这段文字里有什么值得记住。
+
+```text
+网页请求 → ChatAgent 回答 → 保存问答和待办任务 → 提交事务 → 返回网页
+                                      ↓ 提交后后台就能看到任务
+后台服务 → 取一条到期任务 → 本地模型提取候选 → C# 校验 → 保存记忆并完成任务
+```
+
+### 顺着代码理解两次模型请求
+
+1. [ConversationStore.SaveTurnAsync](History/ConversationStore.cs) 把用户消息关联到一条 `MemoryJobs` 记录。EF Core 自动填充 `SourceMessageId`。网页等到问答和任务一起提交即可。此时后台可以开始工作，前台无需等待提取完成。
+2. [Program.cs](Program.cs) 的 `AddHostedService` 注册了 [MemoryExtractionWorker](Memory/MemoryExtractionWorker.cs)。网站启动后它每次等待 5 秒，再尝试处理一条任务。服务的生命周期比请求长，所以每次用 `CreateAsyncScope()` 取得独立的处理器和 DbContext。关闭网页不会取消已入队的任务，停止网站会取消后台工作，未完成的任务留到下次启动。
+3. [MemoryExtractor.ExtractAsync](Memory/MemoryExtractor.cs) 单独请求本机 Ollama 的 `/api/chat`。只发送提取指令和这一条用户文字，不附加图片、历史、助手回复或工具。这里用 `format` 指定 [Ollama 结构化输出](https://docs.ollama.com/capabilities/structured-outputs) 的 JSON Schema。先读取 HTTP 返回的 `message.content`，再把其中的 JSON 字符串反序列化为候选数组。
+4. [MemoryPolicy.Classify](Memory/MemoryPolicy.cs) 检查候选的证据能否在原话中找到，再限制可保存的值和状态。模型可能漏掉信息或理解错误，原文匹配也无法完全判断语义。记忆表只存规范值和来源 ID 等字段。姓名、联系方式和地址不属于可保存的记忆类型。原始对话仍按 3.1 保存在本机。
+5. [MemoryProcessor](Memory/MemoryProcessor.cs) 等模型返回后再开启写事务。来源已删除就丢弃结果。按用户、类型和状态更新记忆，旧任务重试不能覆盖更新的偏好。删除对话会连带删除引用其中消息的任务和记忆。后续修改偏好会把来源改到新消息，删除新来源不会自动恢复旧偏好。
+
+| 原话 | Key | Value | 处理方式 |
+| --- | --- | --- | --- |
+| 我最喜欢英语。 | FavoriteSubject | 英语 | Active，可供以后检索 |
+| 我读五年级。 | Grade | 五年级 | PendingReview，等待家长确认 |
+| 以后请分步骤回答。 | AnswerStyle | 分步骤 | Active，可供以后检索 |
+| 167 × 8 − 36 等于多少？ | — | — | 预期没有记忆，任务仍可完成 |
+
+### 在 Visual Studio 中观察
+
+1. 在 `SaveTurnAsync` 的 `db.MemoryJobs.Add(...)` 处打断点。发送上面的例句，检查 `source.Content`。继续执行到 `CommitAsync` 时就能看到 EF 分配的 `source.Id`。
+2. 在 `MemoryProcessor.ProcessNextAsync` 调用 `extractor.ExtractAsync(...)` 的那一行打断点。继续运行，等后台取到任务，核对 `source.SourceMessageId`。这里已经离开原来的 HTTP 请求。若之前积压了任务，可能先看到别的消息。
+3. 在 `MemoryExtractor` 的 `JsonSerializer.Deserialize` 处看 `content`。在 `MemoryProcessor` 的 `MemoryPolicy.Classify` 处用 F10 单步执行，查看 `candidate` 和返回的 `status`。若数组为空，循环体不会命中。可在 `job.Status = JobStatus.Completed` 处看 `candidates.Length`。
+4. 如有 SQLite 查看工具，事务提交后可以打开项目下的 `App_Data/study.db` 执行以下只读查询。没有查看工具也可以直接用上面的断点。
+
+```sql
+SELECT SourceMessageId, Status, Attempts, NextAttemptUtc
+FROM MemoryJobs ORDER BY SourceMessageId DESC LIMIT 10;
+
+SELECT UserId, Key, Value, Status, SourceMessageId
+FROM Memories ORDER BY UpdatedAtUtc DESC;
+```
+
+模型请求失败或结果格式错误时，任务会分别延迟 30 秒、120 秒重试，第三次仍失败则标记为 `Failed`。空数组是正常结果。`Completed` 表示处理完成，不保证产生记忆。
+
+默认开启，只处理新保存的问答，跳过只有图片和网页默认提示语的消息。不会追溯扫描以前的历史。后台与聊天共享本机模型，连续追问时可能变慢。将 [appsettings.json](appsettings.json) 的 `MemoryExtraction.Enabled` 改为 `false` 后重启，可暂停后台处理并停止新建任务。已有数据保留，重新开启后继续处理待办。
+
+3.2 只负责提取和保存。3.3 再把审核通过或自动生效的记忆加入新对话，后续“我的记忆”页面负责审核和管理。当前新建对话不会读取 `Memories`。可用 [离线测试](tests/MemoryChecks.cs) 观察模拟提取、重试和删除逻辑。
 
 ## 在新 Windows 电脑上安装
 

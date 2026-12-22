@@ -43,6 +43,28 @@ namespace StudyAgent.History.Migrations
                     b.ToTable("Conversations");
                 });
 
+            modelBuilder.Entity("MemoryJob", b =>
+                {
+                    b.Property<long>("SourceMessageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("NextAttemptUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("SourceMessageId");
+
+                    b.HasIndex("Status", "NextAttemptUtc");
+
+                    b.ToTable("MemoryJobs");
+                });
+
             modelBuilder.Entity("SavedMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -83,6 +105,43 @@ namespace StudyAgent.History.Migrations
                     b.ToTable("Messages");
                 });
 
+            modelBuilder.Entity("StudyMemory", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SourceMessageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceMessageId");
+
+                    b.HasIndex("UserId", "Key", "Status")
+                        .IsUnique();
+
+                    b.ToTable("Memories");
+                });
+
             modelBuilder.Entity("StudyUser", b =>
                 {
                     b.Property<int>("Id")
@@ -109,11 +168,37 @@ namespace StudyAgent.History.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MemoryJob", b =>
+                {
+                    b.HasOne("SavedMessage", "SourceMessage")
+                        .WithOne()
+                        .HasForeignKey("MemoryJob", "SourceMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SourceMessage");
+                });
+
             modelBuilder.Entity("SavedMessage", b =>
                 {
                     b.HasOne("Conversation", null)
                         .WithMany()
                         .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StudyMemory", b =>
+                {
+                    b.HasOne("SavedMessage", null)
+                        .WithMany()
+                        .HasForeignKey("SourceMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StudyUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

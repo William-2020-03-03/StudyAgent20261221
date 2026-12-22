@@ -8,18 +8,35 @@ builder.Services.AddDbContext<StudyDbContext>(options =>
 {
     options.UseSqlite(connectionString);
 });
-builder.Services.AddScoped<ConversationStore>();
+var queueExtraction = builder.Configuration.GetValue("MemoryExtraction:Enabled", true);
+builder.Services.AddScoped(services =>
+{
+    var db = services.GetRequiredService<StudyDbContext>();
+    return new ConversationStore(db, queueExtraction: queueExtraction);
+});
 
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.Limits.MaxRequestBodySize = 20 * 1024 * 1024;
 });
 
+var model = builder.Configuration["Ollama:Model"] ?? "qwen3-vl:8b-instruct";
 builder.Services.AddHttpClient("ollama", client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Ollama:BaseUrl"] ?? "http://127.0.0.1:11434");
     client.Timeout = TimeSpan.FromMinutes(10);
 });
+
+if (queueExtraction)
+{
+    builder.Services.AddScoped(services =>
+    {
+        var client = services.GetRequiredService<IHttpClientFactory>().CreateClient("ollama");
+        return new MemoryExtractor(client, model);
+    });
+    builder.Services.AddScoped<MemoryProcessor>();
+    builder.Services.AddHostedService<MemoryExtractionWorker>();
+}
 
 var app = builder.Build();
 
@@ -65,7 +82,6 @@ app.MapPost("/api/chat", async (
     ChatRequest request,
     ConversationStore store,
     IHttpClientFactory factory,
-    IConfiguration config,
     CancellationToken cancellationToken) =>
 {
     if (request.Messages is null ||
@@ -92,7 +108,6 @@ app.MapPost("/api/chat", async (
     try
     {
         var client = factory.CreateClient("ollama");
-        var model = config["Ollama:Model"] ?? "qwen3-vl:8b-instruct";
         var agent = new ChatAgent(client, model);
 
         // 旧客户端不提供 version，保留原来的无状态调用方式。

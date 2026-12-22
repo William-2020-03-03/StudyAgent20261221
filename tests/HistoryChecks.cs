@@ -56,6 +56,8 @@ internal static class HistoryChecks
         await reopened.Database.MigrateAsync(ct);
         var history = new ConversationStore(reopened);
         Check((await history.ListAsync(ct)).Single() == first, "Reopen database");
+        Check(await reopened.MemoryJobs.AnyAsync(j => j.Status == JobStatus.Pending &&
+            j.SourceMessage.Role == "user"), "Pending extraction survives restart");
         var restored = (await history.GetAsync(first.Id, ct))!;
         Check(restored.Messages.Count == 2, "Complete turn after restart");
         Check(restored.Messages[0] is { Role: "user", HadImage: true }, "Question first");
