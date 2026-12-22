@@ -10,9 +10,11 @@ internal sealed class ChatAgent(HttpClient client, string model)
 
     private const string Instructions =
         "你是一位帮助小学五年级学生学习的中文助手。直接回答，数学题给出答案和简洁步骤，生活问题用简单易懂的语言回答。" +
-        "根据问题自行决定是否调用工具。需要准确计算四则运算时优先调用 calculate，尽量一次提交完整算式。" +
+        "根据问题自行决定是否调用工具。四则运算用 calculate，查英文单词用 lookup_word，日期和星期用 date_math。" +
+        "一个问题可以用多个工具。互不依赖的请求可放在同一轮；需要上一步结果时，等工具返回后再发起下一轮。" +
+        "遇到今天、明天或昨天，使用 today 和相应天数，不猜当前日期。查词未收录时说明词库限制。" +
         "图片题先看清数字和符号。看不清就请孩子重新拍照，不要猜。" +
-        "回答时核对算式和工具结果，不要重复调用已成功的相同算式。工具报错时修正算式或说明原因，不编造结果。";
+        "用工具结果回答，不重复已成功的调用。工具报错时修正参数或说明原因，不编造结果。";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -32,7 +34,7 @@ internal sealed class ChatAgent(HttpClient client, string model)
                 string.IsNullOrEmpty(item.Image) ? null : [item.Image]));
         }
 
-        var calculations = new List<Calculation>();
+        var toolRuns = new List<ToolRun>();
         for (int round = 0; ; round++)
         {
             // 1. 每轮都让模型根据当前对话决定下一步。
@@ -51,12 +53,12 @@ internal sealed class ChatAgent(HttpClient client, string model)
                     throw new InvalidDataException("模型没有返回内容，请重试。");
                 }
 
-                return new ChatReply(assistant.Content, response.DoneReason == "length", calculations);
+                return new ChatReply(assistant.Content, response.DoneReason == "length", toolRuns);
             }
 
             if (round >= MaxToolRounds || calls.Length > MaxCallsPerRound)
             {
-                throw new InvalidDataException("模型请求的计算次数过多，请把题目拆开再试。");
+                throw new InvalidDataException("模型请求的工具调用次数过多，请把题目拆开再试。");
             }
 
             // 3. 保留模型原来的请求，再按顺序补上每个工具的返回值。
@@ -64,21 +66,24 @@ internal sealed class ChatAgent(HttpClient client, string model)
             foreach (var call in calls)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (call?.Function?.Name != CalculatorTool.Name)
+                if (call?.Function == null)
                 {
-                    throw new InvalidDataException("模型请求了不支持的工具，已停止执行。");
+                    throw new InvalidDataException("模型返回的工具请求缺少 function。");
                 }
 
-                var calculation = CalculatorTool.Execute(call.Function.Arguments ?? default);
-                calculations.Add(calculation);
+                var tool = ToolRegistry.Resolve(call.Function.Name);
+                var output = tool.Execute(call.Function.Arguments ?? default);
+
+                // 网页显示第几轮调用了哪个工具。模型只接收本次调用的结果。
+                toolRuns.Add(new ToolRun(round + 1, tool.Name, call.Id, output));
                 messages.Add(new OllamaMessage(
                     "tool",
-                    JsonSerializer.Serialize(calculation, JsonOptions),
-                    ToolName: CalculatorTool.Name,
+                    JsonSerializer.Serialize(output, JsonOptions),
+                    ToolName: tool.Name,
                     ToolCallId: call.Id));
             }
 
-            // 4. 回到循环开头。下一轮模型能看到计算结果，可以回答或继续请求工具。
+            // 4. 下一轮模型能看到所有工具结果，可以回答或继续请求工具。
         }
     }
 
@@ -90,7 +95,7 @@ internal sealed class ChatAgent(HttpClient client, string model)
         {
             model,
             messages,
-            tools = new[] { CalculatorTool.Definition },
+            tools = ToolRegistry.Definitions,
             stream = false,
             options = new
             {
@@ -132,4 +137,13 @@ internal sealed class ChatAgent(HttpClient client, string model)
 
 internal record ChatMessage(string Role, string Content, string? Image);
 
-internal record ChatReply(string Answer, bool Truncated, List<Calculation> Calculations);
+internal record ToolRun(int Round, string Name, string? CallId, object Output);
+
+internal record ChatReply(string Answer, bool Truncated, List<ToolRun> ToolRuns)
+{
+    // 兼容第一版网页和 API 客户端，不单独维护第二份执行记录。
+    public List<Calculation> Calculations => ToolRuns.Select(run =>
+    {
+        return run.Output;
+    }).OfType<Calculation>().ToList();
+}

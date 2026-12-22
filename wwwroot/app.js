@@ -21,6 +21,42 @@ function newChat() {
   render();
 }
 
+function describeToolRun({ name, output }) {
+  const labels = {
+    calculate: '本地计算器',
+    lookup_word: '英语词典',
+    date_math: '日期计算',
+  };
+  const label = labels[name] ?? name;
+
+  if (output.error) {
+    const word = output.word ? output.word + ' · ' : '';
+    return label + '提示：' + word + output.error;
+  }
+
+  switch (name) {
+    case 'calculate':
+      return `${label}：${output.expression} = ${output.result}`;
+    case 'lookup_word':
+      return `${label}：${output.word} · ${output.meaning}\n${output.example}`;
+    case 'date_math': {
+      const date = `${output.date}（${output.weekday} / ${output.weekdayEnglish}）`;
+      if (output.days == null) {
+        return `${label}：${date}`;
+      }
+
+      if (output.days === 0) {
+        return `${label}：${date}，相差 0 天`;
+      }
+
+      const direction = output.days > 0 ? '后' : '前';
+      return `${label}：${output.start} 往${direction} ${Math.abs(output.days)} 天 → ${date}`;
+    }
+    default:
+      return label;
+  }
+}
+
 function render() {
   $('conversations').replaceChildren();
 
@@ -81,14 +117,10 @@ function render() {
     body.append(label);
 
     // 只展示后端实际执行的记录，和模型自己写的回答分开。
-    for (const calculation of message.calculations ?? []) {
+    for (const run of message.toolRuns ?? []) {
       const note = document.createElement('div');
-      note.className = 'calculation';
-      if (calculation.error) {
-        note.textContent = '计算器提示：' + calculation.error;
-      } else {
-        note.textContent = '本地计算器：' + calculation.expression + ' = ' + calculation.result;
-      }
+      note.className = run.output.error ? 'tool-run error' : 'tool-run';
+      note.textContent = `第 ${run.round} 轮 · ${describeToolRun(run)}`;
       body.append(note);
     }
 
@@ -186,7 +218,7 @@ async function send() {
 
     chat.messages.push({
       role: 'assistant',
-      calculations: data.calculations,
+      toolRuns: data.toolRuns,
       content: data.answer + (data.truncated ? '\n\n（回答达到长度限制，可继续追问。）' : ''),
     });
   } catch (error) {

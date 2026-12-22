@@ -1,0 +1,866 @@
+{
+  "about": {
+    "meaning": "介词：关于",
+    "example": "This book is about the moon."
+  },
+  "after": {
+    "meaning": "介词：在……之后",
+    "example": "We play outside after lunch."
+  },
+  "afternoon": {
+    "meaning": "名词：下午",
+    "example": "See you this afternoon."
+  },
+  "animal": {
+    "meaning": "名词：动物",
+    "example": "Which animal has a long neck?"
+  },
+  "answer": {
+    "meaning": "名词：答案；动词：回答",
+    "example": "I know the answer."
+  },
+  "apple": {
+    "meaning": "名词：苹果",
+    "example": "I cut an apple in half."
+  },
+  "april": {
+    "meaning": "名词：四月",
+    "example": "It often rains in April."
+  },
+  "art": {
+    "meaning": "名词：美术；艺术",
+    "example": "We draw birds in art class."
+  },
+  "ask": {
+    "meaning": "动词：询问；请求",
+    "example": "May I ask a question?"
+  },
+  "august": {
+    "meaning": "名词：八月",
+    "example": "We swim in August."
+  },
+  "autumn": {
+    "meaning": "名词：秋天",
+    "example": "The leaves turn yellow in autumn."
+  },
+  "baby": {
+    "meaning": "名词：婴儿",
+    "example": "The baby is asleep."
+  },
+  "bag": {
+    "meaning": "名词：包；袋子",
+    "example": "My bag is on the chair."
+  },
+  "banana": {
+    "meaning": "名词：香蕉",
+    "example": "I eat a banana after school."
+  },
+  "beautiful": {
+    "meaning": "形容词：美丽的",
+    "example": "What a beautiful garden!"
+  },
+  "because": {
+    "meaning": "连词：因为",
+    "example": "I stayed home because it rained."
+  },
+  "bed": {
+    "meaning": "名词：床",
+    "example": "The dog is under my bed."
+  },
+  "before": {
+    "meaning": "介词：在……之前",
+    "example": "Wash your hands before dinner."
+  },
+  "begin": {
+    "meaning": "动词：开始",
+    "example": "Our classes begin at eight."
+  },
+  "big": {
+    "meaning": "形容词：大的",
+    "example": "The elephant has big ears."
+  },
+  "bird": {
+    "meaning": "名词：鸟",
+    "example": "A bird is singing in the tree."
+  },
+  "birthday": {
+    "meaning": "名词：生日",
+    "example": "When is your birthday?"
+  },
+  "black": {
+    "meaning": "形容词：黑色的",
+    "example": "My rabbit has black eyes."
+  },
+  "blue": {
+    "meaning": "形容词：蓝色的",
+    "example": "The sky is blue today."
+  },
+  "book": {
+    "meaning": "名词：书；动词：预订",
+    "example": "I read a book every night."
+  },
+  "brave": {
+    "meaning": "形容词：勇敢的",
+    "example": "The brave girl tried again."
+  },
+  "bread": {
+    "meaning": "名词：面包",
+    "example": "Would you like some bread?"
+  },
+  "breakfast": {
+    "meaning": "名词：早餐",
+    "example": "I have eggs for breakfast."
+  },
+  "bring": {
+    "meaning": "动词：带来",
+    "example": "Please bring your notebook."
+  },
+  "brother": {
+    "meaning": "名词：兄弟",
+    "example": "My brother can skate."
+  },
+  "bus": {
+    "meaning": "名词：公共汽车",
+    "example": "I take the bus to school."
+  },
+  "butterfly": {
+    "meaning": "名词：蝴蝶",
+    "example": "A butterfly landed on my hand."
+  },
+  "buy": {
+    "meaning": "动词：购买",
+    "example": "Can we buy two pencils?"
+  },
+  "calendar": {
+    "meaning": "名词：日历",
+    "example": "Mark your birthday on the calendar."
+  },
+  "can": {
+    "meaning": "情态动词：能；名词：罐头",
+    "example": "I can ride a bike."
+  },
+  "cat": {
+    "meaning": "名词：猫",
+    "example": "Our cat sleeps on the sofa."
+  },
+  "chair": {
+    "meaning": "名词：椅子",
+    "example": "Please sit on this chair."
+  },
+  "change": {
+    "meaning": "动词：改变；名词：变化",
+    "example": "Leaves change color in autumn."
+  },
+  "child": {
+    "meaning": "名词：孩子",
+    "example": "Every child needs time to play."
+  },
+  "china": {
+    "meaning": "专有名词：中国",
+    "example": "I live in China."
+  },
+  "chinese": {
+    "meaning": "名词：中文；形容词：中国的",
+    "example": "Can you read Chinese?"
+  },
+  "city": {
+    "meaning": "名词：城市",
+    "example": "My city has many parks."
+  },
+  "class": {
+    "meaning": "名词：班级；课",
+    "example": "Our class has thirty students."
+  },
+  "classroom": {
+    "meaning": "名词：教室",
+    "example": "We clean our classroom together."
+  },
+  "clever": {
+    "meaning": "形容词：聪明的",
+    "example": "That is a clever idea."
+  },
+  "clock": {
+    "meaning": "名词：钟",
+    "example": "The clock says it is noon."
+  },
+  "cloud": {
+    "meaning": "名词：云",
+    "example": "That cloud looks like a rabbit."
+  },
+  "cold": {
+    "meaning": "形容词：冷的；名词：感冒",
+    "example": "It is cold outside."
+  },
+  "color": {
+    "meaning": "名词：颜色",
+    "example": "What color is your bike?"
+  },
+  "come": {
+    "meaning": "动词：来",
+    "example": "Come and play with us."
+  },
+  "computer": {
+    "meaning": "名词：计算机",
+    "example": "I use a computer to draw."
+  },
+  "cook": {
+    "meaning": "动词：烹饪；名词：厨师",
+    "example": "We cook dinner together."
+  },
+  "count": {
+    "meaning": "动词：数数",
+    "example": "Can you count to twenty?"
+  },
+  "curious": {
+    "meaning": "形容词：好奇的",
+    "example": "I am curious about the stars."
+  },
+  "dance": {
+    "meaning": "动词：跳舞；名词：舞蹈",
+    "example": "We dance to the music."
+  },
+  "date": {
+    "meaning": "名词：日期；约会",
+    "example": "What is the date today?"
+  },
+  "day": {
+    "meaning": "名词：天；白天",
+    "example": "There are 24 hours in a day."
+  },
+  "december": {
+    "meaning": "名词：十二月",
+    "example": "The year ends in December."
+  },
+  "desk": {
+    "meaning": "名词：书桌",
+    "example": "My pen is on the desk."
+  },
+  "dictionary": {
+    "meaning": "名词：词典",
+    "example": "I looked up the word in a dictionary."
+  },
+  "different": {
+    "meaning": "形容词：不同的",
+    "example": "The twins like different games."
+  },
+  "difficult": {
+    "meaning": "形容词：困难的",
+    "example": "This question is difficult."
+  },
+  "dinner": {
+    "meaning": "名词：晚餐；正餐",
+    "example": "We eat dinner at six."
+  },
+  "dog": {
+    "meaning": "名词：狗",
+    "example": "My dog loves to run."
+  },
+  "draw": {
+    "meaning": "动词：画；拉",
+    "example": "Can you draw a map?"
+  },
+  "dream": {
+    "meaning": "名词：梦；梦想",
+    "example": "My dream is to be a pilot."
+  },
+  "drink": {
+    "meaning": "动词：喝；名词：饮料",
+    "example": "I drink water after a run."
+  },
+  "early": {
+    "meaning": "副词：早；形容词：早的",
+    "example": "I got up early today."
+  },
+  "earth": {
+    "meaning": "名词：地球；泥土",
+    "example": "Earth goes around the Sun."
+  },
+  "easy": {
+    "meaning": "形容词：容易的",
+    "example": "This puzzle is easy."
+  },
+  "eat": {
+    "meaning": "动词：吃",
+    "example": "I eat lunch at school."
+  },
+  "elephant": {
+    "meaning": "名词：大象",
+    "example": "An elephant has a long trunk."
+  },
+  "english": {
+    "meaning": "名词：英语；形容词：英语的",
+    "example": "We speak English in class."
+  },
+  "evening": {
+    "meaning": "名词：傍晚；晚上",
+    "example": "We walk every evening."
+  },
+  "every": {
+    "meaning": "限定词：每一个",
+    "example": "I read every day."
+  },
+  "example": {
+    "meaning": "名词：例子",
+    "example": "Can you give me an example?"
+  },
+  "exercise": {
+    "meaning": "名词：运动；练习",
+    "example": "Running is good exercise."
+  },
+  "family": {
+    "meaning": "名词：家庭；家人",
+    "example": "My family likes music."
+  },
+  "father": {
+    "meaning": "名词：父亲",
+    "example": "My father grows tomatoes."
+  },
+  "favorite": {
+    "meaning": "形容词：最喜欢的",
+    "example": "What is your favorite book?"
+  },
+  "february": {
+    "meaning": "名词：二月",
+    "example": "February is the shortest month."
+  },
+  "find": {
+    "meaning": "动词：找到",
+    "example": "Can you find my keys?"
+  },
+  "fish": {
+    "meaning": "名词：鱼；动词：钓鱼",
+    "example": "I see a fish in the pond."
+  },
+  "flower": {
+    "meaning": "名词：花",
+    "example": "The flower smells sweet."
+  },
+  "fly": {
+    "meaning": "动词：飞；名词：苍蝇",
+    "example": "Birds fly over the lake."
+  },
+  "food": {
+    "meaning": "名词：食物",
+    "example": "Rice is my favorite food."
+  },
+  "football": {
+    "meaning": "名词：足球；橄榄球",
+    "example": "We play football after school."
+  },
+  "friday": {
+    "meaning": "名词：星期五",
+    "example": "Our game is on Friday."
+  },
+  "friend": {
+    "meaning": "名词：朋友",
+    "example": "My friend likes to sing."
+  },
+  "friendly": {
+    "meaning": "形容词：友好的",
+    "example": "The new student is friendly."
+  },
+  "fruit": {
+    "meaning": "名词：水果",
+    "example": "An apple is a fruit."
+  },
+  "fun": {
+    "meaning": "名词：乐趣；形容词：有趣的",
+    "example": "Reading is fun."
+  },
+  "game": {
+    "meaning": "名词：游戏；比赛",
+    "example": "Let's play a game."
+  },
+  "garden": {
+    "meaning": "名词：花园",
+    "example": "We grow beans in the garden."
+  },
+  "get": {
+    "meaning": "动词：得到；到达",
+    "example": "I get home at five."
+  },
+  "give": {
+    "meaning": "动词：给",
+    "example": "Please give me the ball."
+  },
+  "go": {
+    "meaning": "动词：去",
+    "example": "We go to school by bus."
+  },
+  "good": {
+    "meaning": "形容词：好的",
+    "example": "That is a good question."
+  },
+  "green": {
+    "meaning": "形容词：绿色的",
+    "example": "My schoolbag is green."
+  },
+  "grow": {
+    "meaning": "动词：生长；种植",
+    "example": "Plants need water to grow."
+  },
+  "happy": {
+    "meaning": "形容词：高兴的",
+    "example": "I am happy to see you."
+  },
+  "have": {
+    "meaning": "动词：有；吃",
+    "example": "I have two sisters."
+  },
+  "hello": {
+    "meaning": "感叹词：你好",
+    "example": "Say hello to your teacher."
+  },
+  "help": {
+    "meaning": "动词：帮助；名词：帮助",
+    "example": "Can you help me?"
+  },
+  "home": {
+    "meaning": "名词：家；副词：在家",
+    "example": "We walk home together."
+  },
+  "homework": {
+    "meaning": "名词：家庭作业",
+    "example": "I do my homework after dinner."
+  },
+  "hot": {
+    "meaning": "形容词：热的；辣的",
+    "example": "The soup is hot."
+  },
+  "hour": {
+    "meaning": "名词：小时",
+    "example": "An hour has sixty minutes."
+  },
+  "house": {
+    "meaning": "名词：房子",
+    "example": "We live in a small house."
+  },
+  "important": {
+    "meaning": "形容词：重要的",
+    "example": "Sleep is important."
+  },
+  "interesting": {
+    "meaning": "形容词：有趣的",
+    "example": "This story is interesting."
+  },
+  "january": {
+    "meaning": "名词：一月",
+    "example": "January is the first month."
+  },
+  "july": {
+    "meaning": "名词：七月",
+    "example": "We visit Grandma in July."
+  },
+  "jump": {
+    "meaning": "动词：跳",
+    "example": "A frog can jump far."
+  },
+  "june": {
+    "meaning": "名词：六月",
+    "example": "The show is in June."
+  },
+  "kind": {
+    "meaning": "形容词：善良的；名词：种类",
+    "example": "Be kind to others."
+  },
+  "know": {
+    "meaning": "动词：知道；认识",
+    "example": "I know your name."
+  },
+  "language": {
+    "meaning": "名词：语言",
+    "example": "What language do you speak?"
+  },
+  "last": {
+    "meaning": "形容词：最后的；上一个的；动词：持续",
+    "example": "Friday is the last school day of the week."
+  },
+  "learn": {
+    "meaning": "动词：学习",
+    "example": "I learn a new word every day."
+  },
+  "leap": {
+    "meaning": "动词：跳跃；名词：跳跃",
+    "example": "A leap year has 366 days."
+  },
+  "lesson": {
+    "meaning": "名词：课；教训",
+    "example": "My piano lesson starts at four."
+  },
+  "library": {
+    "meaning": "名词：图书馆",
+    "example": "I borrow books from the library."
+  },
+  "light": {
+    "meaning": "名词：光；形容词：轻的",
+    "example": "The sun gives us light."
+  },
+  "like": {
+    "meaning": "动词：喜欢；介词：像",
+    "example": "I like apples."
+  },
+  "listen": {
+    "meaning": "动词：听",
+    "example": "Listen to the birds."
+  },
+  "little": {
+    "meaning": "形容词：小的；少的",
+    "example": "My little sister likes cats."
+  },
+  "long": {
+    "meaning": "形容词：长的",
+    "example": "The river is long."
+  },
+  "look": {
+    "meaning": "动词：看；看起来",
+    "example": "Look at the stars."
+  },
+  "love": {
+    "meaning": "动词：爱；名词：爱",
+    "example": "I love my family."
+  },
+  "lunch": {
+    "meaning": "名词：午餐",
+    "example": "We have lunch at noon."
+  },
+  "make": {
+    "meaning": "动词：制作；使得",
+    "example": "Let's make a kite."
+  },
+  "march": {
+    "meaning": "名词：三月；动词：行进",
+    "example": "Spring begins in March here."
+  },
+  "math": {
+    "meaning": "名词：数学",
+    "example": "I like math class."
+  },
+  "may": {
+    "meaning": "名词：五月；情态动词：可以；可能",
+    "example": "May comes after April."
+  },
+  "milk": {
+    "meaning": "名词：牛奶",
+    "example": "I drink milk with breakfast."
+  },
+  "minute": {
+    "meaning": "名词：分钟",
+    "example": "Wait a minute, please."
+  },
+  "monday": {
+    "meaning": "名词：星期一",
+    "example": "We have art on Monday."
+  },
+  "month": {
+    "meaning": "名词：月；月份",
+    "example": "A year has twelve months."
+  },
+  "moon": {
+    "meaning": "名词：月亮",
+    "example": "The moon looks bright tonight."
+  },
+  "morning": {
+    "meaning": "名词：早晨",
+    "example": "I read every morning."
+  },
+  "mother": {
+    "meaning": "名词：母亲",
+    "example": "My mother sings well."
+  },
+  "music": {
+    "meaning": "名词：音乐",
+    "example": "I like listening to music."
+  },
+  "name": {
+    "meaning": "名词：名字",
+    "example": "What is your name?"
+  },
+  "new": {
+    "meaning": "形容词：新的",
+    "example": "I have a new ruler."
+  },
+  "next": {
+    "meaning": "形容词：下一个的",
+    "example": "See you next week."
+  },
+  "night": {
+    "meaning": "名词：夜晚",
+    "example": "Stars shine at night."
+  },
+  "november": {
+    "meaning": "名词：十一月",
+    "example": "My birthday is in November."
+  },
+  "number": {
+    "meaning": "名词：数字；号码",
+    "example": "Seven is my lucky number."
+  },
+  "october": {
+    "meaning": "名词：十月",
+    "example": "Our school trip is in October."
+  },
+  "old": {
+    "meaning": "形容词：年老的；旧的",
+    "example": "This is an old photo."
+  },
+  "open": {
+    "meaning": "动词：打开；形容词：开着的",
+    "example": "Open your book, please."
+  },
+  "orange": {
+    "meaning": "名词：橙子；橙色",
+    "example": "I share an orange with my friend."
+  },
+  "panda": {
+    "meaning": "名词：大熊猫",
+    "example": "The panda eats bamboo."
+  },
+  "park": {
+    "meaning": "名词：公园；动词：停车",
+    "example": "Let's meet in the park."
+  },
+  "pen": {
+    "meaning": "名词：钢笔；笔",
+    "example": "May I use your pen?"
+  },
+  "pencil": {
+    "meaning": "名词：铅笔",
+    "example": "I draw with a pencil."
+  },
+  "play": {
+    "meaning": "动词：玩；演奏",
+    "example": "I play the piano."
+  },
+  "please": {
+    "meaning": "感叹词：请",
+    "example": "Please sit down."
+  },
+  "practice": {
+    "meaning": "名词：练习；动词：练习",
+    "example": "We practice every day."
+  },
+  "question": {
+    "meaning": "名词：问题",
+    "example": "I have a question."
+  },
+  "rain": {
+    "meaning": "名词：雨；动词：下雨",
+    "example": "I hear the rain."
+  },
+  "read": {
+    "meaning": "动词：阅读",
+    "example": "We read a story together."
+  },
+  "red": {
+    "meaning": "形容词：红色的",
+    "example": "Her hat is red."
+  },
+  "right": {
+    "meaning": "形容词：正确的；右边的",
+    "example": "Your answer is right."
+  },
+  "run": {
+    "meaning": "动词：跑；运转",
+    "example": "We run in the park."
+  },
+  "sad": {
+    "meaning": "形容词：伤心的",
+    "example": "I feel sad today."
+  },
+  "saturday": {
+    "meaning": "名词：星期六",
+    "example": "We go hiking on Saturday."
+  },
+  "school": {
+    "meaning": "名词：学校",
+    "example": "My school has a library."
+  },
+  "science": {
+    "meaning": "名词：科学",
+    "example": "We study plants in science class."
+  },
+  "season": {
+    "meaning": "名词：季节",
+    "example": "Which season do you like best?"
+  },
+  "second": {
+    "meaning": "名词：秒；序数词：第二",
+    "example": "A minute has sixty seconds."
+  },
+  "see": {
+    "meaning": "动词：看见",
+    "example": "I can see a rainbow."
+  },
+  "september": {
+    "meaning": "名词：九月",
+    "example": "School starts in September."
+  },
+  "sing": {
+    "meaning": "动词：唱歌",
+    "example": "Can you sing this song?"
+  },
+  "sister": {
+    "meaning": "名词：姐妹",
+    "example": "My sister plays tennis."
+  },
+  "sky": {
+    "meaning": "名词：天空",
+    "example": "The sky is clear."
+  },
+  "sleep": {
+    "meaning": "动词：睡觉；名词：睡眠",
+    "example": "Cats sleep a lot."
+  },
+  "small": {
+    "meaning": "形容词：小的",
+    "example": "I have a small box."
+  },
+  "snow": {
+    "meaning": "名词：雪；动词：下雪",
+    "example": "We play in the snow."
+  },
+  "speak": {
+    "meaning": "动词：说；讲",
+    "example": "Please speak slowly."
+  },
+  "spring": {
+    "meaning": "名词：春天；泉水",
+    "example": "Flowers bloom in spring."
+  },
+  "star": {
+    "meaning": "名词：星星；明星",
+    "example": "The sun is a star."
+  },
+  "story": {
+    "meaning": "名词：故事",
+    "example": "Tell me a story."
+  },
+  "student": {
+    "meaning": "名词：学生",
+    "example": "She is a new student."
+  },
+  "study": {
+    "meaning": "动词：学习；名词：书房",
+    "example": "We study English together."
+  },
+  "summer": {
+    "meaning": "名词：夏天",
+    "example": "I swim in summer."
+  },
+  "sun": {
+    "meaning": "名词：太阳",
+    "example": "The sun rises in the east."
+  },
+  "sunday": {
+    "meaning": "名词：星期日",
+    "example": "We visit Grandpa on Sunday."
+  },
+  "swim": {
+    "meaning": "动词：游泳",
+    "example": "I can swim."
+  },
+  "teacher": {
+    "meaning": "名词：老师",
+    "example": "My teacher loves books."
+  },
+  "thank": {
+    "meaning": "动词：感谢",
+    "example": "Thank you for your help."
+  },
+  "think": {
+    "meaning": "动词：思考；认为",
+    "example": "I think it will rain."
+  },
+  "thursday": {
+    "meaning": "名词：星期四",
+    "example": "We have music on Thursday."
+  },
+  "time": {
+    "meaning": "名词：时间；次",
+    "example": "What time is it?"
+  },
+  "today": {
+    "meaning": "名词或副词：今天",
+    "example": "Today is my birthday."
+  },
+  "tomorrow": {
+    "meaning": "名词或副词：明天",
+    "example": "See you tomorrow."
+  },
+  "tree": {
+    "meaning": "名词：树",
+    "example": "A bird lives in this tree."
+  },
+  "tuesday": {
+    "meaning": "名词：星期二",
+    "example": "I play chess on Tuesday."
+  },
+  "understand": {
+    "meaning": "动词：理解",
+    "example": "I understand the question."
+  },
+  "walk": {
+    "meaning": "动词：走；名词：散步",
+    "example": "We walk to school."
+  },
+  "water": {
+    "meaning": "名词：水；动词：浇水",
+    "example": "Please water the flowers."
+  },
+  "weather": {
+    "meaning": "名词：天气",
+    "example": "How is the weather today?"
+  },
+  "wednesday": {
+    "meaning": "名词：星期三",
+    "example": "We have science on Wednesday."
+  },
+  "week": {
+    "meaning": "名词：星期；周",
+    "example": "There are seven days in a week."
+  },
+  "weekend": {
+    "meaning": "名词：周末",
+    "example": "Have a good weekend!"
+  },
+  "window": {
+    "meaning": "名词：窗户",
+    "example": "Please close the window."
+  },
+  "winter": {
+    "meaning": "名词：冬天",
+    "example": "It is cold here in winter."
+  },
+  "word": {
+    "meaning": "名词：单词",
+    "example": "What does this word mean?"
+  },
+  "world": {
+    "meaning": "名词：世界",
+    "example": "I want to see the world."
+  },
+  "write": {
+    "meaning": "动词：写",
+    "example": "Write your name here."
+  },
+  "year": {
+    "meaning": "名词：年",
+    "example": "A year has twelve months."
+  },
+  "yellow": {
+    "meaning": "形容词：黄色的",
+    "example": "The bus is yellow."
+  },
+  "yesterday": {
+    "meaning": "名词或副词：昨天",
+    "example": "I played outside yesterday."
+  },
+  "young": {
+    "meaning": "形容词：年轻的",
+    "example": "My dog is still young."
+  },
+  "zoo": {
+    "meaning": "名词：动物园",
+    "example": "I saw a tiger at the zoo."
+  }
+}

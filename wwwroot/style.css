@@ -200,14 +200,14 @@ button {
   line-height: 1.9;
 }
 .examples {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   text-align: left;
   margin: 36px auto 0;
   max-width: 490px;
 }
 .examples button {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -267,7 +267,9 @@ button {
   color: #59705f;
   margin: 5px 0 9px;
 }
-.calculation {
+.tool-run {
+  white-space: pre-wrap;
+  line-height: 1.6;
   background: #eef5eb;
   color: #315d44;
   border-radius: 8px;
@@ -276,6 +278,10 @@ button {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+.tool-run.error {
+  color: #854817;
+  background: #fff3e3;
 }
 .bubble {
   white-space: pre-wrap;

@@ -14,10 +14,10 @@ iPhone 浏览器 → 家庭 Wi-Fi → ASP.NET Core（电脑）→ Ollama（同�
 
 先在 [ChatAgent.cs](ChatAgent.cs) 找到 `ReplyAsync`。从浏览器看，孩子点一次发送，网页只请求一次 `/api/chat`。在后端，这一次请求可以和模型对话多轮。
 
-1. **告诉模型有什么工具。** [CalculatorTool.cs](CalculatorTool.cs) 的 `Definition` 描述了工具名 `calculate` 和参数 `expression`。[ChatAgent.cs](ChatAgent.cs) 的 `AskModelAsync` 把说明放进发给 Ollama 的 `tools` 数组。模型只接收说明，看不到 C# 源码。
+1. **告诉模型有什么工具。** [CalculatorTool.cs](CalculatorTool.cs) 的 `Tool` 描述了工具名 `calculate` 和参数 `expression`。[ChatAgent.cs](ChatAgent.cs) 的 `AskModelAsync` 把注册表中的说明放进发给 Ollama 的 `tools` 数组。模型只接收说明，看不到 C# 源码。
 2. **让模型选择。** 模型可以直接返回文字，也可以在 `message.tool_calls` 里请求计算。代码没有根据问题里有没有数字来决定是否调用。模型也可能跳过工具。
 3. **执行请求。** C# 检查工具名和参数，[Calculator.cs](Calculator.cs) 只解析四则运算、括号、小数和正负号。算式最多 120 个字符。计算中间值保留分数，最终结果能在 12 位小数内精确表示时用十进制显示，其余显示约分后的分数。
-4. **把结果交回模型。** 保留带有工具请求的 `assistant` 消息，然后追加一条 `role: "tool"` 的消息。模型再看一次完整对话，给出讲解或继续调用。最多允许三轮，每轮最多四次计算。超限时后端停止本次请求。
+4. **把结果交回模型。** 保留带有工具请求的 `assistant` 消息，然后追加一条 `role: "tool"` 的消息。模型再看一次完整对话，给出讲解或继续调用。最多允许三轮，每轮最多四次工具调用。超限时后端停止本次请求。
 
 例如问“167 × 8 − 36 等于多少？”，模型选择工具时，返回的消息可能是这样：
 
@@ -48,7 +48,7 @@ iPhone 浏览器 → 家庭 Wi-Fi → ASP.NET Core（电脑）→ Ollama（同�
 dotnet run --project tests/AgentChecks.csproj
 ```
 
-看到 `All offline calculator and agent checks passed.` 表示离线检查通过。打开 [tests/Program.cs](tests/Program.cs)，找到 `new FakeOllama(calculate, answer)`。这里预设了两次模型回复，第一次请求计算，第二次给出答案。中间实际执行 C# 计算。想看具体过程，可以把 `tests/AgentChecks.csproj` 作为调试项目，在下列位置依次打断点。
+看到 `All offline tool and agent checks passed.` 表示离线检查通过。打开 [tests/Program.cs](tests/Program.cs)，找到 `new FakeOllama(calculate, answer)`。这里预设了两次模型回复，第一次请求计算，第二次给出答案。中间实际执行 C# 计算。想看具体过程，可以把 `tests/AgentChecks.csproj` 作为调试项目，在下列位置依次打断点。
 
 - `ChatAgent.ReplyAsync` 中的 `if (assistant.ToolCalls ...)`，看模型选了什么。
 - `CalculatorTool.Execute` 中的 `Calculator.Calculate(expression)`，看实际算式。
@@ -69,6 +69,35 @@ dotnet run --project tests/AgentChecks.csproj
 3. 浏览器打开 [本机学习助手](http://127.0.0.1:5081)，分别新建对话，试试“167 × 8 − 36 等于多少？”和“为什么天空是蓝色的？”。观察回答上方是否有“本地计算器”记录。也可以用浏览器开发者工具查看 `/api/chat` 返回的 `calculations` 数组。数组为空表示该次回答没执行计算器。
 4. 如果数学题没有调用工具，试试明确要求“请使用计算器计算 167 × 8 − 36”。仍无记录时，先检查是否运行了新版，再看 Ollama 返回的 `message.tool_calls`。如果模型只生成了看起来像工具调用的普通文字，后端不会执行它。拍照时要对照原题核对算式，模型可能误读图片或在解释时抄错结果。
 5. 测试结束后，在启动网页的 PowerShell 中按 Ctrl+C。下面的局域网启动方式留给需要手机访问时使用。
+
+## 第二课：一次提问如何使用多个工具
+
+先读 [ToolRegistry.cs](ToolRegistry.cs) 中的 `AgentTool`。它将名称、描述、参数格式和一个 C# 方法关联起来。`Definition` 只包含可发送给模型的说明。`Execute` 是一个委托，类型为 `Func<JsonElement, object>`，接收 JSON 参数并返回工具结果。三个工具的结果类型各不相同。
+
+| 工具名 | 参数示例 | 结果 |
+| --- | --- | --- |
+| `calculate` | `{"expression":"6*7"}` | 算式和结果 42 |
+| `lookup_word` | `{"word":"curious"}` | 词性、中文释义和英文例句 |
+| `date_math` | `{"date":"today"}` | 运行后端的电脑的本地日期、中英文星期 |
+| `date_math` | `{"date":"2028-02-28","days":1}` | 2028-02-29，星期二，Tuesday。负数表示往前推 |
+| `date_math` | `{"date":"2028-02-28","endDate":"2028-03-01"}` | 相隔 2 个自然日。结束减起始，反过来是 -2，同一天是 0 |
+
+日期使用公历，不排除周末或节假日。`days` 和 `endDate` 二选一，也可以都省略。[DictionaryTool.cs](DictionaryTool.cs) 首次查词时从 [Data/EnglishWords.json](Data/EnglishWords.json) 读取 216 个基础词条。忽略大小写和首尾空格，按单词原形匹配。没有收录的单词会返回提示。要扩充词库，照已有格式添加小写键、`meaning` 和 `example`，重新构建并重启即可。
+
+### 跟着一次请求打断点
+
+1. 在 [ChatAgent.cs](ChatAgent.cs) 的 `AskModelAsync` 查看 `ToolRegistry.Definitions`。每轮都发送三个工具的说明，模型可以选零个、一个或多个。
+2. 在 `var tool = ToolRegistry.Resolve(call.Function.Name);` 暂停。观察 `round`、`calls.Length`、`call.Id`、`call.Function.Name` 和 `call.Function.Arguments`。按 F10，检查 `tool.Name`。未注册的名称会被拒绝。
+3. 在 `var output = tool.Execute(...);` 按 F11，进入对应的工具方法。执行后检查 `output`。参数错误会作为反馈交给模型，让它有机会修正。工具不会执行模型生成的任意代码。
+4. 在下一轮 `AskModelAsync` 之前展开 `messages`。一次模型回复只追加一条 `assistant` 消息，每个请求分别追加一条 `tool` 消息。检查每条消息的 `ToolName` 和 `ToolCallId`。如果模型没有提供 ID，仍按原顺序回传。
+5. 最后在 `return new ChatReply(...)` 查看 `toolRuns`。网页用这个数组显示执行记录，轮次从 1 开始，代码里的 `round` 从 0 开始。原来的 `calculations` 只保留计算器记录。
+
+### 两个值得比较的实验
+
+- **同一轮有两个独立请求。** 问“请查词典里的 apple，再用计算器算 6 × 7”。如果模型一次发出两项请求，`calls.Length` 为 2，C# 在同一轮按顺序执行。后端获得两个结果后再询问模型。
+- **后一次调用依赖前一次结果。** 问“请先用日期工具算出 2028 年 2 月 28 日的第二天是星期几，再用英语词典查这个星期名称的例句”。理想情况下，第一轮得到 Tuesday，第二轮传入 `{"word":"Tuesday"}`，最后模型给出解释。
+
+真实模型可能合并、拆分或跳过工具调用。以断点和网页实际记录为准。想稳定复现上面两条路径，可以看 [tests/Program.cs](tests/Program.cs) 里的 `mixed` 和 `chained`。它们预设模型的决定，调用真实的本地工具并检查传回的 JSON。
 
 ## 在新 Windows 电脑上安装
 
