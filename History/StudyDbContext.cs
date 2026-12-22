@@ -11,6 +11,7 @@ internal sealed class StudyDbContext(DbContextOptions<StudyDbContext> options) :
     public DbSet<SavedMessage> Messages => Set<SavedMessage>();
     public DbSet<MemoryJob> MemoryJobs => Set<MemoryJob>();
     public DbSet<StudyMemory> Memories => Set<StudyMemory>();
+    public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,6 +41,8 @@ internal sealed class StudyDbContext(DbContextOptions<StudyDbContext> options) :
             .OnDelete(DeleteBehavior.Cascade);
         memory.Property(m => m.Status).HasConversion<string>();
         memory.HasIndex(m => new { m.UserId, m.Key, m.Status }).IsUnique();
+
+        modelBuilder.Entity<KnowledgeChunk>().HasKey(c => new { c.Source, c.Position });
     }
 
     public static string ConnectionString(string root)

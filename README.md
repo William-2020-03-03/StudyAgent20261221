@@ -252,17 +252,61 @@ dotnet run --project experiments/CosineLab -- --embed
 3. 后四个向量用于句子检索。用“我想吃一个苹果。”分别和另外三句话比较，看看包含相同词的“苹果公司发布了一款新手机。”与表达相近意思的“我想吃一根香蕉。”谁排得更靠前。
 4. 只把查询句改为“苹果刚推出了哪款手机？”，保留三条候选句，再观察排名。这里已经完成最小的语义检索，暂时没有调用聊天模型生成答案。
 
+## 第四课 4.5　Basic RAG：用一本数学讲义回答问题
+
+打开网站主项目 `StudyAgent.csproj`，沿用本机 Ollama、Qwen3-VL、Qwen3-Embedding 和 `App_Data/study.db`。不需要另装向量数据库，也不用先运行 CosineLab。网页仍使用原来的输入框，程序在进入 Agent Loop 前主动检索一次。模型仍可以请求使用计算器。
+
+先想一个问题。“三角形面积怎么算？”单靠模型自己的知识也可能答对。换成下面这个问题，才能看到检索的作用。
+
+> 按讲义，星芽花园的三角形花坛种的是什么花？一共多少株？请列出两步计算。
+
+在 [Data/Math.md](Data/Math.md) 中，例题写的是金盏菊，18 × 7 ÷ 2 = 63 平方米，63 × 4 = 252 株。提问里没有这些数字。先观察程序有没有取到这段原文，再看模型有没有用对条件。
+
+### 两条数据流
+
+```text
+教材 → 按 ## 分节 → 每节的标题和正文 → /api/embed → SQLite KnowledgeChunks
+                                                          ↓
+问题 → /api/embed → 问题向量 ──────────────────────→ 逐条计算余弦相似度
+                                                          ↓
+历史对话 + 学习偏好 + 当前问题 + 检索到的教材原文 → /api/chat → 回答
+```
+
+1. **切分**　[MarkdownChunker.Split](Rag/MarkdownChunker.cs) 只处理约定格式。第一个二级标题前是书名或前言，每个以 `## ` 开头的标题及其后面的正文组成一块。题干、条件和解答放在同一节，空行不会切断内容。标题 1～60 个字符，正文 1～400 个字符。长度按 C# 字符串长度计算，不是 Token 数。超过限制请手工分节，这个小例子不解析复杂 Markdown。
+2. **建立索引**　[KnowledgeIndex.LoadAsync](Rag/KnowledgeIndex.cs) 在首次文字查询时按需建库。程序先把问题向量化以取得实际维度，然后批量向量化教材。每行保存文件名、小节序号、标题、正文、模型名和 JSON 数组。先完成模型推理，再用独立 DbContext 和短事务替换索引。网站启动时的 EF 迁移只建表。
+3. **复用索引**　后续问题仍需生成一个问题向量。对于这本小讲义，程序每次读取文件，检查小节内容、顺序、模型名和向量维度。全部匹配就复用 SQLite 中的向量。修改标题、正文或模型名后，下次文字查询重新生成整本讲义的向量。若替换了同名同维度的模型权重，建议使用新的模型标签，程序无法从名称和维度判断权重是否变化。
+4. **检索**　[KnowledgeRetriever.Rank](Rag/KnowledgeRetriever.cs) 使用 4.2.1 的 `VectorMath.CosineSimilarity` 逐一打分，剔除低分再取最高的几项。SQLite 负责持久化，C# 做精确扫描。它只适用于本例这样的小教材。
+5. **生成**　[ChatAgent.ReplyAsync](ChatAgent.cs) 先组装原有系统提示词和学习偏好，再用 `BuildTextbookContext` 追加命中小节的标题和正文。向量不交给聊天模型。工具循环复用上下文，聊天记录不额外插入教材消息。模型若使用教材，会被要求注明小节原名。最终回答里的文字引用仍有可能出错。
+
+### 断点与观察方法
+
+| 断点 | 观察什么 |
+| --- | --- |
+| [KnowledgeRetriever.cs](Rag/KnowledgeRetriever.cs) 的 `await index.LoadAsync(...)` | `query[0].Length` 是实际问题向量的维度。仅当前问题文字参与检索 |
+| [KnowledgeIndex.cs](Rag/KnowledgeIndex.cs) 的 `if (cached != null)` | 第一次 `sections.Count` 为 6，空库下 `stored.Count` 为 0。第二次看是否直接返回缓存 |
+| [KnowledgeRetriever.cs](Rag/KnowledgeRetriever.cs) 的 `return scored` | 此时可看到全部小节的 `Score`，比较“星芽花园”和“春游租车” |
+| [ChatAgent.cs](ChatAgent.cs) 的 `await AskModelAsync(...)` | 展开 `hits` 和 `messages[0].Content`，查看模型回答前拿到了哪些原文 |
+
+也可以在浏览器开发者工具的 Network 中查看网页 `POST /api/chat` 响应的 `retrievedSections`。这里只记录本轮检索命中的文件名、小节标题和分数，不代表模型真正引用了每一条。它不会写回历史消息。
+
+**对照实验**　把 [appsettings.json](appsettings.json) 中的 `Rag.Enabled` 改为 `false`，重启并新建对话提问，再改回 `true` 重启并新建对话重复提问。每次用新对话，避免上次答案泄露题目条件。也可以只改讲义第二节，把每平方米 4 株改为 5 株，同步把算式和答案改为 315 株，观察下一次查询如何重建索引。
+
+**限制**　默认 `TopK = 3`，本例限制为 1～3，以给 4096 Token 的上下文留空间，长历史和图片仍可能占满窗口。`MinSimilarity = 0.5` 是初始实验值，不是正确率。若没找到例题，可先看 `scored` 再调阈值。每条文字提问都会多一次本地向量请求，纯拍照的默认提示语会跳过检索。缺少讲义或向量模型不可用时，检索记录警告，普通聊天仍可使用。新建对话可问一个讲义没有的例子，观察模型能否承认资料不足。
+
+[RagChecks.cs](tests/RagChecks.cs) 提供独立的模拟响应和内存 SQLite 检查。可选运行 `dotnet run --project tests/AgentChecks.csproj`，不需要真实模型。
+
 ## 在新 Windows 电脑上安装
 
 1. 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 [Ollama for Windows](https://ollama.com/download/windows)。
 2. 将项目代码复制到新电脑，例如 `C:\AIStudy\StudyAgent20261221`。保留 `History/Migrations`。不需要复制 `bin`、`obj` 或 `.git`，如不打算转移历史，请排除 `App_Data`。
-3. 启动 Ollama。打开一个新的 PowerShell 窗口，下载模型：
+3. 启动 Ollama。打开一个新的 PowerShell 窗口，下载聊天和教材检索所用的本地模型。
 
    ```powershell
    ollama pull qwen3-vl:8b-instruct
+   ollama pull qwen3-embedding:0.6b
    ```
 
-   模型约 6.2 GB。等待下载完成。模型默认存储在 Windows 当前用户目录下的 `.ollama`；如果希望改位置，请参考 [Ollama Windows 文档](https://docs.ollama.com/windows) 中的 `OLLAMA_MODELS` 设置。
+   聊天模型约 6.2 GB，向量模型约 639 MB。模型默认存储在 Windows 当前用户目录下的 `.ollama`，如果希望改位置，请参考 [Ollama Windows 文档](https://docs.ollama.com/windows) 中的 `OLLAMA_MODELS` 设置。
 
 4. 确认模型可用：
 

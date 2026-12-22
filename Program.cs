@@ -4,10 +4,23 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = StudyDbContext.ConnectionString(builder.Environment.ContentRootPath);
-builder.Services.AddDbContext<StudyDbContext>(options =>
+// 工厂还会注册原来按请求使用的 StudyDbContext，教材入库可以另外创建独立实例。
+builder.Services.AddDbContextFactory<StudyDbContext>(options =>
 {
     options.UseSqlite(connectionString);
 });
+
+var rag = builder.Configuration.GetSection("Rag").Get<RagOptions>() ?? new RagOptions();
+if (rag.Enabled && (rag.TopK is < 1 or > 3 || !double.IsFinite(rag.MinSimilarity) ||
+    rag.MinSimilarity is < -1 or > 1 || string.IsNullOrWhiteSpace(rag.EmbeddingModel)))
+{
+    throw new InvalidOperationException("请检查 Rag 配置。TopK 取 1～3，MinSimilarity 取 -1～1，并指定本地向量模型。");
+}
+
+builder.Services.AddSingleton(rag);
+builder.Services.AddSingleton<KnowledgeIndex>();
+builder.Services.AddScoped<KnowledgeRetriever>();
+
 var queueExtraction = builder.Configuration.GetValue("MemoryExtraction:Enabled", true);
 var retrievalEnabled = builder.Configuration.GetValue("MemoryRetrieval:Enabled", true);
 builder.Services.AddScoped<MemoryRetriever>();
@@ -84,6 +97,7 @@ app.MapPost("/api/chat", async (
     ChatRequest request,
     ConversationStore store,
     MemoryRetriever retriever,
+    KnowledgeRetriever knowledge,
     IHttpClientFactory factory,
     CancellationToken cancellationToken) =>
 {
@@ -111,7 +125,7 @@ app.MapPost("/api/chat", async (
     try
     {
         var client = factory.CreateClient("ollama");
-        var agent = new ChatAgent(client, model);
+        var agent = new ChatAgent(client, model, rag.Enabled ? knowledge : null);
 
         // 旧客户端不提供 version，保留原来的无状态调用方式。
         if (request.Version == null)
@@ -142,6 +156,7 @@ app.MapPost("/api/chat", async (
             reply.Answer,
             reply.Truncated,
             reply.ToolRuns,
+            reply.RetrievedSections,
             reply.Calculations
         });
     }

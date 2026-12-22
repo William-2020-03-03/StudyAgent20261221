@@ -9,6 +9,10 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
     <InternalsVisibleTo Include="AgentChecks" />
+    <!-- 只复用 4.2.1 的两个类，不引入控制台入口。 -->
+    <Compile Include="experiments/CosineLab/VectorMath.cs" Link="Rag/VectorMath.cs" />
+    <Compile Include="experiments/CosineLab/LocalEmbedder.cs" Link="Rag/LocalEmbedder.cs" />
     <Content Update="Data/EnglishWords.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Data/Math.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -153,6 +153,7 @@ await ExpectRejection(new FakeOllama(calculate, calculate, calculate, calculate)
 Console.WriteLine("All offline tool and agent checks passed.");
 await HistoryChecks.RunAsync();
 await MemoryChecks.RunAsync();
+await RagChecks.RunAsync();
 
 static JsonElement Json(string json)
 {

@@ -43,6 +43,35 @@ namespace StudyAgent.History.Migrations
                     b.ToTable("Conversations");
                 });
 
+            modelBuilder.Entity("KnowledgeChunk", b =>
+                {
+                    b.Property<string>("Source")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmbeddingJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmbeddingModel")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Heading")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Source", "Position");
+
+                    b.ToTable("KnowledgeChunks");
+                });
+
             modelBuilder.Entity("MemoryJob", b =>
                 {
                     b.Property<long>("SourceMessageId")
