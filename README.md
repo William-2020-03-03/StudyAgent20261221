@@ -321,6 +321,45 @@ ChatAgent → ToolRegistry → KnowledgeSearchTool
 
 [RagChecks.cs](tests/RagChecks.cs) 提供独立的模拟响应和内存 SQLite 检查。可选运行 `dotnet run --project tests/AgentChecks.csproj`，不需要真实模型。
 
+## 第五课 5.6　用 STDIO 提供计算器 MCP Server
+
+网站和 MCP Server 各有一个入口，共用根目录的 `Calculator.cs`。本节只实现服务端，网站仍通过原有的 `ToolRegistry` 在进程内计算。
+
+```text
+网站 → CalculatorTool → Calculator.Calculate
+MCP 客户端 → STDIO → CalculatorMcpTools.Calculate → Calculator.Calculate
+```
+
+1. 打开 [CalculatorMcpServer.csproj](mcp/CalculatorMcpServer/CalculatorMcpServer.csproj)。这是独立的 .NET 10 控制台项目，用 `Compile Include` 链接同一份计算器源码。改动计算逻辑后，两个项目都需要重新编译。
+2. 打开 [Program.cs](mcp/CalculatorMcpServer/Program.cs)。`AddMcpServer()` 注册官方 SDK，`WithStdioServerTransport()` 从 stdin 读请求、向 stdout 写响应，`WithToolsFromAssembly()` 在当前程序集中查找工具。日志写到 stderr，避免普通文字混进协议消息。
+3. 打开 [CalculatorMcpTools.cs](mcp/CalculatorMcpServer/CalculatorMcpTools.cs)。`[McpServerToolType]` 标出工具类，`[McpServerTool]` 指定公开名称 `calculate`。SDK 根据方法签名和特性生成参数描述。计算器仍会检查实际输入。无效算式或除零会转为 `McpException`，客户端可以据此提示用户或修正参数。
+
+在仓库根目录用 PowerShell 编译服务端。
+
+```powershell
+dotnet build .\mcp\CalculatorMcpServer\CalculatorMcpServer.csproj -c Release
+```
+
+正常使用时，由 MCP 客户端启动子进程并接管标准输入和输出。无需预先启动网站、Ollama 或另开窗口运行 Server。客户端使用以下启动参数，换电脑后请调整 DLL 的绝对路径。
+
+- 命令为 `dotnet`。
+- 唯一参数为 `C:\AIStudy\StudyAgent20261221\mcp\CalculatorMcpServer\bin\Release\net10.0\CalculatorMcpServer.dll`。
+
+若只想观察启动，可以在 Visual Studio 单独打开服务端项目并按 F5。它会等待协议消息，不会打开网页。直接键入算式无法触发工具。要观察实际调用，可在客户端启动子进程后，将调试器附加到该进程，在 `return Calculator.Calculate(expression);` 打断点。
+
+客户端初始化后，`tools/list` 应列出 `calculate`，必填参数 `expression` 是长度 1 到 120 的字符串。调用 `tools/call` 时，下面的 JSON 是请求中的 `params` 部分。
+
+```json
+{
+  "name": "calculate",
+  "arguments": {
+    "expression": "167 * 8 - 36"
+  }
+}
+```
+
+预期返回文本 `1300`。把算式换成 `1 / 0`，预期得到工具错误和“除数不能为零。”的提示。
+
 ## 在新 Windows 电脑上安装
 
 1. 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 [Ollama for Windows](https://ollama.com/download/windows)。
