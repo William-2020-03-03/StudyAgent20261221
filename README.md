@@ -360,6 +360,44 @@ dotnet build .\mcp\CalculatorMcpServer\CalculatorMcpServer.csproj -c Release
 
 预期返回文本 `1300`。把算式换成 `1 / 0`，预期得到工具错误和“除数不能为零。”的提示。
 
+## 第五课 5.7　用 MCP Client 发现并调用计算器
+
+[CalculatorMcpClient](mcp/CalculatorMcpClient/CalculatorMcpClient.csproj) 是独立的 .NET 10 控制台项目，使用官方 `ModelContextProtocol.Core`。本节由 C# 按名称选择工具，网站的 `ToolRegistry` 保持原样。无需启动网站或 Ollama。
+
+```text
+CalculatorMcpClient                         CalculatorMcpServer
+  McpClient.CreateAsync(transport) ────────→ 启动子进程并建立连接
+  client.ListToolsAsync() ── tools/list ──→ 返回工具名称、描述、输入 Schema
+  client.CallToolAsync(...) ─ tools/call ─→ CalculatorMcpTools.Calculate
+  result.Content          ←──────────────── 返回文本结果或工具错误
+```
+
+**只启动 Client 即可。** 项目中的 `ReferenceOutputAssembly="false"` 让构建系统先生成 Server，同时保持客户端不能直接引用服务端类型。构建完成后，`CopyCalculatorServer` 将服务端文件复制到客户端输出目录下的 `server` 子目录。[Program.cs](mcp/CalculatorMcpClient/Program.cs) 用 `AppContext.BaseDirectory` 定位 DLL，所以不依赖当前工作目录。
+
+### 用 Visual Studio 调试
+
+打开 `mcp/CalculatorMcpClient/CalculatorMcpClient.csproj`，选择 Debug，在客户端 [Program.cs](mcp/CalculatorMcpClient/Program.cs) 依次打断点，按 F5。断点停在语句执行前，按 F10 执行当前行后再看返回值。
+
+| 断点位置 | 观察内容 |
+| --- | --- |
+| `McpClient.CreateAsync(transport)` | 查看 `serverPath`。SDK 使用 `dotnet` 和这个 DLL 路径启动子进程，接管它的标准输入和输出。 |
+| `client.ListToolsAsync()` | 执行后展开 `tools[0]`，查看 `Name`、`Description` 和 `ProtocolTool.InputSchema`。 |
+| `client.CallToolAsync(calculator.Name, arguments)` | 调用前查看 `calculator.Name` 与 `arguments["expression"]`。执行后查看 `result.IsError` 和 `result.Content`。 |
+
+默认算式为 `167 * 8 - 36`，预期发现 `calculate` 并输出 `167 * 8 - 36 = 1300`。想同时观察服务端时，在第三个断点暂停，附加到命令行包含 `CalculatorMcpServer.dll` 的 `dotnet` 子进程，在 [CalculatorMcpTools.cs](mcp/CalculatorMcpServer/CalculatorMcpTools.cs) 的 `return Calculator.Calculate(expression);` 处打断点，再继续执行。
+
+### 用 PowerShell 更换算式
+
+在仓库根目录执行下面任一条命令。每次运行建立一次连接，程序离开 `await using` 作用域时释放客户端和连接。
+
+```powershell
+dotnet run --project .\mcp\CalculatorMcpClient
+dotnet run --project .\mcp\CalculatorMcpClient -- "18 × 7 ÷ 2 × 6"
+dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
+```
+
+第二条预期得到 `378`。第三条预期收到 `IsError = true` 和“除数不能为零。”，说明服务端收到了调用。若建立连接或发送请求时抛出异常，客户端会输出“MCP 连接或调用失败”，可结合带有 `[Server]` 前缀的标准错误日志排查。
+
 ## 在新 Windows 电脑上安装
 
 1. 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 [Ollama for Windows](https://ollama.com/download/windows)。
