@@ -225,7 +225,7 @@ FROM Memories ORDER BY UpdatedAtUtc DESC;
 dotnet run --project experiments/CosineLab
 ```
 
-[Program.cs](experiments/CosineLab/Program.cs) 用三组教学向量调用 [VectorMath.CosineSimilarity](experiments/CosineLab/VectorMath.cs)。在 `dotProduct += a[i] * b[i];` 处设断点，用 F10 逐步观察第一次调用。下表展示每轮算完三行累加语句之后的结果。
+[Program.cs](experiments/CosineLab/Program.cs) 用三组教学向量调用 [VectorMath.CosineSimilarity](Rag/Retrieval/Vector/VectorMath.cs)。在 `dotProduct += a[i] * b[i];` 处设断点，用 F10 逐步观察第一次调用。下表展示每轮算完三行累加语句之后的结果。
 
 | i | a[i] | b[i] | 点积累加 | A 的平方和 | B 的平方和 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -247,7 +247,7 @@ dotnet run --project experiments/CosineLab
 dotnet run --project experiments/CosineLab -- --embed
 ```
 
-1. [LocalEmbedder.cs](experiments/CosineLab/LocalEmbedder.cs) 将 7 条文字一次性发给本机的 [POST /api/embed](https://docs.ollama.com/api/embed)。在 `return vectors;` 处观察 `vectors.Length` 是文本数量，`vectors[0].Length` 才是每条向量的维度。第一个向量对应“苹果”。程序只打印最前面的 6 个数字，余弦计算使用全部分量。
+1. [LocalEmbedder.cs](Rag/Retrieval/Vector/LocalEmbedder.cs) 将 7 条文字一次性发给本机的 [POST /api/embed](https://docs.ollama.com/api/embed)。在 `return vectors;` 处观察 `vectors.Length` 是文本数量，`vectors[0].Length` 才是每条向量的维度。第一个向量对应“苹果”。程序只打印最前面的 6 个数字，余弦计算使用全部分量。
 2. 前三个向量来自“苹果”“香蕉”“汽车”。真实模型可能把“苹果”理解成水果或公司。只对比排序，不要求分数和手工向量一样。分数也不代表正确率。
 3. 后四个向量用于句子检索。用“我想吃一个苹果。”分别和另外三句话比较，看看包含相同词的“苹果公司发布了一款新手机。”与表达相近意思的“我想吃一根香蕉。”谁排得更靠前。
 4. 只把查询句改为“苹果刚推出了哪款手机？”，保留三条候选句，再观察排名。这里已经完成最小的语义检索，暂时没有调用聊天模型生成答案。
@@ -272,19 +272,40 @@ dotnet run --project experiments/CosineLab -- --embed
 历史对话 + 学习偏好 + 当前问题 + 检索到的教材原文 → /api/chat → 回答
 ```
 
-1. **切分**　[MarkdownChunker.Split](Rag/MarkdownChunker.cs) 只处理约定格式。第一个二级标题前是书名或前言，每个以 `## ` 开头的标题及其后面的正文组成一块。题干、条件和解答放在同一节，空行不会切断内容。标题 1～60 个字符，正文 1～400 个字符。长度按 C# 字符串长度计算，不是 Token 数。超过限制请手工分节，这个小例子不解析复杂 Markdown。
-2. **建立索引**　[KnowledgeIndex.LoadAsync](Rag/KnowledgeIndex.cs) 在首次文字查询时按需建库。程序先把问题向量化以取得实际维度，然后批量向量化教材。每行保存文件名、小节序号、标题、正文、模型名和 JSON 数组。先完成模型推理，再用独立 DbContext 和短事务替换索引。网站启动时的 EF 迁移只建表。
+1. **切分**　[MarkdownChunker.Split](Rag/Indexing/MarkdownChunker.cs) 只处理约定格式。第一个二级标题前是书名或前言，每个以 `## ` 开头的标题及其后面的正文组成一块。题干、条件和解答放在同一节，空行不会切断内容。标题 1～60 个字符，正文 1～400 个字符。长度按 C# 字符串长度计算，不是 Token 数。超过限制请手工分节，这个小例子不解析复杂 Markdown。
+2. **建立索引**　[KnowledgeIndex.LoadAsync](Rag/Indexing/KnowledgeIndex.cs) 在首次文字查询时按需建库。程序先把问题向量化以取得实际维度，然后批量向量化教材。每行保存文件名、小节序号、标题、正文、模型名和 JSON 数组。先完成模型推理，再用独立 DbContext 和短事务替换索引。网站启动时的 EF 迁移只建表。
 3. **复用索引**　后续问题仍需生成一个问题向量。对于这本小讲义，程序每次读取文件，检查小节内容、顺序、模型名和向量维度。全部匹配就复用 SQLite 中的向量。修改标题、正文或模型名后，下次文字查询重新生成整本讲义的向量。若替换了同名同维度的模型权重，建议使用新的模型标签，程序无法从名称和维度判断权重是否变化。
-4. **检索**　[KnowledgeRetriever.Rank](Rag/KnowledgeRetriever.cs) 使用 4.2.1 的 `VectorMath.CosineSimilarity` 逐一打分，剔除低分再取最高的几项。SQLite 负责持久化，C# 做精确扫描。它只适用于本例这样的小教材。
+4. **检索**　[VectorRetriever.Rank](Rag/Retrieval/Vector/VectorRetriever.cs) 使用 4.2.1 的 `VectorMath.CosineSimilarity` 逐一打分，过滤低于 `MinSimilarity` 的向量结果，按分数降序排列。[KnowledgeRetriever](Rag/KnowledgeRetriever.cs) 在最后截取 `TopK`。SQLite 负责持久化，C# 做精确扫描。它只适用于本例这样的小教材。
 5. **生成**　[ChatAgent.ReplyAsync](ChatAgent.cs) 先组装原有系统提示词和学习偏好，再用 `BuildTextbookContext` 追加命中小节的标题和正文。向量不交给聊天模型。工具循环复用上下文，聊天记录不额外插入教材消息。模型若使用教材，会被要求注明小节原名。最终回答里的文字引用仍有可能出错。
+
+### 检索策略和执行顺序
+
+网站和离线测试都调用 [AddTextbookRag](Rag/RagServiceCollectionExtensions.cs)。当前只注册向量策略。图中的可选阶段默认跳过。
+
+```text
+ChatAgent
+  └─ KnowledgeRetriever
+       ├─ IRetriever（依赖注入容器提供所有已注册的策略）
+       │    ├─ VectorRetriever → LocalEmbedder + KnowledgeIndex + VectorMath
+       │    └─ KeywordRetriever（预留，未实现）
+       ├─ IRankFusion（多路检索时才需要）
+       ├─ IReranker（可选，当前未注册）
+       └─ TopK → ChatAgent.BuildTextbookContext
+```
+
+1. **检索策略**　每个 [IRetriever](Rag/Retrieval/IRetriever.cs) 接收同一个问题，返回自己排好序的 [KnowledgeHit](Rag/KnowledgeHit.cs) 列表。余弦阈值仅用于向量检索。每条命中携带来源和小节序号，便于识别同一版教材里的同一小节。
+2. **排名融合**　增加[关键词检索](Rag/Retrieval/Keyword/README.md)时，同时注册 [IRankFusion](Rag/RankFusion/IRankFusion.cs)。它接收多份排名，可以按小节去重、用 RRF 合并。只注册一路时跳过融合。
+3. **重排序和截取**　注册 [IReranker](Rag/Reranking/IReranker.cs) 后，它会收到问题和候选原文。最终按返回顺序取 `TopK`。这样即使星芽花园初排第四，也有机会在重排后进入前三。
+
+在 [RagChecks.VerifyRankingStagesAsync](tests/RagChecks.cs) 中，模拟向量经过实际余弦计算得到初排。关键词、融合和重排使用测试替身，验证调用顺序和候选范围。网站暂未引入 BM25、RRF 或重排序模型。
 
 ### 断点与观察方法
 
 | 断点 | 观察什么 |
 | --- | --- |
-| [KnowledgeRetriever.cs](Rag/KnowledgeRetriever.cs) 的 `await index.LoadAsync(...)` | `query[0].Length` 是实际问题向量的维度。仅当前问题文字参与检索 |
-| [KnowledgeIndex.cs](Rag/KnowledgeIndex.cs) 的 `if (cached != null)` | 第一次 `sections.Count` 为 6，空库下 `stored.Count` 为 0。第二次看是否直接返回缓存 |
-| [KnowledgeRetriever.cs](Rag/KnowledgeRetriever.cs) 的 `return scored` | 此时可看到全部小节的 `Score`，比较“星芽花园”和“春游租车” |
+| [VectorRetriever.cs](Rag/Retrieval/Vector/VectorRetriever.cs) 的 `await index.LoadAsync(...)` | `query[0].Length` 是实际问题向量的维度。仅当前问题文字参与检索 |
+| [KnowledgeIndex.cs](Rag/Indexing/KnowledgeIndex.cs) 的 `if (cached != null)` | 第一次 `sections.Count` 为 6，空库下 `stored.Count` 为 0。第二次看是否直接返回缓存 |
+| [VectorRetriever.cs](Rag/Retrieval/Vector/VectorRetriever.cs) 的 `return scored` | 此时可看到全部小节的 `Score`，比较“星芽花园”和“春游租车” |
 | [ChatAgent.cs](ChatAgent.cs) 的 `await AskModelAsync(...)` | 展开 `hits` 和 `messages[0].Content`，查看模型回答前拿到了哪些原文 |
 
 也可以在浏览器开发者工具的 Network 中查看网页 `POST /api/chat` 响应的 `retrievedSections`。这里只记录本轮检索命中的文件名、小节标题和分数，不代表模型真正引用了每一条。它不会写回历史消息。

@@ -68,7 +68,7 @@ internal sealed class ChatAgent(HttpClient client, string model, KnowledgeRetrie
                 return new ChatReply(assistant.Content, response.DoneReason == "length", toolRuns)
                 {
                     RetrievedSections = hits.Select(h =>
-                        new RetrievedSection(KnowledgeIndex.Source, h.Section.Heading, h.Score)).ToList()
+                        new RetrievedSection(h.Source, h.Section.Heading, h.Score)).ToList()
                 };
             }
 

@@ -1,22 +1,12 @@
-using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
-
-internal sealed class RagOptions
-{
-    public bool Enabled { get; init; } = true;
-    public string EmbeddingModel { get; init; } = LocalEmbedder.Model;
-    public int TopK { get; init; } = 3;
-    public double MinSimilarity { get; init; } = 0.5;
-}
-
-internal record KnowledgeHit(Section Section, double Score);
-
 internal sealed class KnowledgeRetriever(
-    KnowledgeIndex index,
-    IHttpClientFactory clients,
+    IEnumerable<IRetriever> retrievers,
     RagOptions options,
-    ILogger<KnowledgeRetriever> logger)
+    ILogger<KnowledgeRetriever> logger,
+    IRankFusion? fusion = null,
+    IReranker? reranker = null)
 {
+    private readonly IRetriever[] strategies = retrievers.ToArray();
+
     public async Task<List<KnowledgeHit>> RetrieveAsync(ChatMessage question, CancellationToken ct)
     {
         // 纯拍照时网页会自动填入这句占位文字，没有适合检索的题干。
@@ -25,45 +15,28 @@ internal sealed class KnowledgeRetriever(
             return [];
         }
 
-        try
+        if (strategies.Length == 0 || (strategies.Length > 1 && fusion == null))
         {
-            using var client = clients.CreateClient("ollama");
-            client.Timeout = TimeSpan.FromMinutes(2);
-
-            // 先拿到本次问题的向量，确保索引的模型和维度与本次查询一致。
-            var query = await LocalEmbedder.EmbedAsync(client, options.EmbeddingModel, [question.Content], ct);
-            var sections = await index.LoadAsync(client, query[0].Length, ct);
-            var hits = Rank(query[0], sections, options);
-            logger.LogInformation("教材检索命中 {Count} 个小节。", hits.Count);
-            return hits;
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested &&
-            ex is HttpRequestException or OperationCanceledException or InvalidDataException
-                or IOException or UnauthorizedAccessException or JsonException or ArgumentException
-                or DbUpdateException or Microsoft.Data.Sqlite.SqliteException)
-        {
-            // 缺少教材或 Embedding 服务不可用时，保留原有的问答与工具功能。
-            logger.LogWarning("本次未使用本地教材，原因 {ErrorType}。请检查 Data/Math.md 和模型 {Model}。",
-                ex.GetType().Name, options.EmbeddingModel);
-            return [];
-        }
-    }
-
-    internal static List<KnowledgeHit> Rank(
-        double[] queryVector, IEnumerable<IndexedSection> sections, RagOptions options)
-    {
-        // 教学用小库逐条比较。先过滤低分，再取最接近的 K 条。
-        var scored = new List<KnowledgeHit>();
-        foreach (var item in sections)
-        {
-            double score = VectorMath.CosineSimilarity(queryVector, item.Vector);
-            scored.Add(new KnowledgeHit(item.Section, score));
+            throw new InvalidOperationException("请注册至少一个 IRetriever，多路检索还需注册 IRankFusion。");
         }
 
-        return scored
-            .Where(hit => hit.Score >= options.MinSimilarity)
-            .OrderByDescending(hit => hit.Score)
-            .Take(options.TopK)
-            .ToList();
+        // 1. 保留每一路的独立排名，避免把余弦分数和关键词分数直接相加。
+        var rankings = new List<IReadOnlyList<KnowledgeHit>>();
+        foreach (var strategy in strategies)
+        {
+            rankings.Add(await strategy.RetrieveAsync(question.Content, ct));
+        }
+
+        // 2. 单路直接使用原排名。多路先融合，再按需结合问题和原文重排。
+        var candidates = rankings.Count == 1 ? rankings[0] : fusion!.Fuse(rankings);
+        if (reranker != null && candidates.Count > 0)
+        {
+            candidates = await reranker.RerankAsync(question.Content, candidates, ct);
+        }
+
+        // 3. 最后才限制注入上下文的小节数，保留初排靠后但可能相关的候选项。
+        var hits = candidates.Take(options.TopK).ToList();
+        logger.LogInformation("教材检索命中 {Count} 个小节。", hits.Count);
+        return hits;
     }
 }

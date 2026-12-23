@@ -17,9 +17,7 @@ if (rag.Enabled && (rag.TopK is < 1 or > 3 || !double.IsFinite(rag.MinSimilarity
     throw new InvalidOperationException("请检查 Rag 配置。TopK 取 1～3，MinSimilarity 取 -1～1，并指定本地向量模型。");
 }
 
-builder.Services.AddSingleton(rag);
-builder.Services.AddSingleton<KnowledgeIndex>();
-builder.Services.AddScoped<KnowledgeRetriever>();
+builder.Services.AddTextbookRag(rag);
 
 var queueExtraction = builder.Configuration.GetValue("MemoryExtraction:Enabled", true);
 var retrievalEnabled = builder.Configuration.GetValue("MemoryRetrieval:Enabled", true);

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
-internal record IndexedSection(Section Section, double[] Vector);
+internal record IndexedSection(int Position, Section Section, double[] Vector);
 
 internal sealed class KnowledgeIndex(
     IDbContextFactory<StudyDbContext> factory,
@@ -57,7 +57,7 @@ internal sealed class KnowledgeIndex(
                     EmbeddingModel = options.EmbeddingModel,
                     EmbeddingJson = JsonSerializer.Serialize(vectors[i])
                 });
-                indexed.Add(new IndexedSection(sections[i], vectors[i]));
+                indexed.Add(new IndexedSection(i + 1, sections[i], vectors[i]));
             }
 
             await db.SaveChangesAsync(ct);
@@ -106,7 +106,7 @@ internal sealed class KnowledgeIndex(
                 return null;
             }
 
-            cached.Add(new IndexedSection(sections[i], vector));
+            cached.Add(new IndexedSection(row.Position, sections[i], vector));
         }
 
         return cached;

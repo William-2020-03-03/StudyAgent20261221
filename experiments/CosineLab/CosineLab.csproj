@@ -5,4 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 实验和网站使用同一份向量计算代码。 -->
+    <Compile Include="../../Rag/Retrieval/Vector/VectorMath.cs" Link="VectorMath.cs" />
+    <Compile Include="../../Rag/Retrieval/Vector/LocalEmbedder.cs" Link="LocalEmbedder.cs" />
+  </ItemGroup>
 </Project>
