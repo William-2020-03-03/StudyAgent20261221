@@ -216,17 +216,7 @@ FROM Memories ORDER BY UpdatedAtUtc DESC;
 
 ## 第四课 4.2.1　从三维向量到本地中文 Embedding
 
-打开独立控制台项目 [CosineLab.csproj](experiments/CosineLab/CosineLab.csproj)。它只依赖 .NET 10，不需要启动学习助手网站，不读聊天记录或 SQLite。主项目排除了 `experiments/`，避免把实验入口一起编译进网站。
-
-### 先和手算对照
-
-在 Visual Studio 中打开这个项目，按 F5。也可以在仓库根目录执行以下命令。
-
-```powershell
-dotnet run --project experiments/CosineLab
-```
-
-[Program.cs](experiments/CosineLab/Program.cs) 用三组教学向量调用 [VectorMath.CosineSimilarity](Rag/Retrieval/Vector/VectorMath.cs)。在 `dotProduct += a[i] * b[i];` 处设断点，用 F10 逐步观察第一次调用。下表展示每轮算完三行累加语句之后的结果。
+用苹果和香蕉的三维教学向量，手算一次 [VectorMath.CosineSimilarity](Rag/Retrieval/Vector/VectorMath.cs)。下表展示每一步的点积和平方和。
 
 | i | a[i] | b[i] | 点积累加 | A 的平方和 | B 的平方和 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -234,24 +224,9 @@ dotnet run --project experiments/CosineLab
 | 1 | 0.8 | 0.9 | 1.44 | 1.45 | 1.45 |
 | 2 | 0.1 | 0.1 | 1.45 | 1.46 | 1.46 |
 
-两个长度都等于 √1.46，所以结果为 1.45 ÷ 1.46 ≈ 0.99315068。浮点数显示可能有很小的尾差。程序用未舍入的长度计算，再检查四位小数，苹果与香蕉为 0.9932，苹果与汽车为 0.3034，香蕉与汽车为 0.3124。维度不一致、空数组或零向量会报错。
+两个向量的长度都等于 √1.46，所以余弦相似度为 1.45 ÷ 1.46 ≈ 0.9932。
 
-如只想看第一部分，提示时直接按回车。下一步前可以禁用循环内的断点，避免在真实向量的每个分量上都暂停。
-
-### 再用本地模型生成向量
-
-第二部分需要本机 Ollama。用 `ollama list` 确认已有 [qwen3-embedding:0.6b](https://ollama.com/library/qwen3-embedding:0.6b)。换到新电脑还没有这个模型时，先执行 `ollama pull qwen3-embedding:0.6b`。第一次下载需要联网。
-
-在提示时输入 `y` 并回车。也可从仓库根目录直接运行两部分。
-
-```powershell
-dotnet run --project experiments/CosineLab -- --embed
-```
-
-1. [LocalEmbedder.cs](Rag/Retrieval/Vector/LocalEmbedder.cs) 将 7 条文字一次性发给本机的 [POST /api/embed](https://docs.ollama.com/api/embed)。在 `return vectors;` 处观察 `vectors.Length` 是文本数量，`vectors[0].Length` 才是每条向量的维度。第一个向量对应“苹果”。程序只打印最前面的 6 个数字，余弦计算使用全部分量。
-2. 前三个向量来自“苹果”“香蕉”“汽车”。真实模型可能把“苹果”理解成水果或公司。只对比排序，不要求分数和手工向量一样。分数也不代表正确率。
-3. 后四个向量用于句子检索。用“我想吃一个苹果。”分别和另外三句话比较，看看包含相同词的“苹果公司发布了一款新手机。”与表达相近意思的“我想吃一根香蕉。”谁排得更靠前。
-4. 只把查询句改为“苹果刚推出了哪款手机？”，保留三条候选句，再观察排名。这里已经完成最小的语义检索，暂时没有调用聊天模型生成答案。
+在实际教材检索中，[LocalEmbedder.cs](Rag/Retrieval/Vector/LocalEmbedder.cs) 调用本机 Ollama 的 `/api/embed` 生成向量。[VectorRetriever.cs](Rag/Retrieval/Vector/VectorRetriever.cs) 用相同的公式比较检索词和教材小节，计算时使用全部维度。
 
 ## 第四课 4.5　Basic RAG：用一本数学讲义回答问题
 
