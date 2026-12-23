@@ -90,7 +90,7 @@ foreach (var definition in first.GetProperty("tools").EnumerateArray())
     names.Add(function.GetProperty("name").GetString()!);
     Check(function.GetProperty("parameters").GetProperty("required").GetArrayLength() == 1, "Tool schema");
 }
-Check(names.SetEquals(["calculate", "lookup_word", "date_math"]), "All tools declared");
+Check(names.SetEquals(["calculate", "lookup_word", "date_math"]), "No search tool when RAG is disabled");
 var messages = math.Requests[1].GetProperty("messages");
 Check(messages[1].GetProperty("images")[0].GetString() == "AQID", "Preserve image");
 Check(messages[2].GetProperty("tool_calls")[0].GetProperty("id").GetString() == "call_1", "Keep call");
@@ -149,6 +149,7 @@ Check(webReply.GetProperty("toolRuns")[0].GetProperty("output").GetProperty("dat
     "Date sent to the browser");
 
 await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "unknown")), "不支持的工具");
+await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "search_knowledge")), "不支持的工具");
 await ExpectRejection(new FakeOllama(calculate, calculate, calculate, calculate), "次数过多");
 Console.WriteLine("All offline tool and agent checks passed.");
 await HistoryChecks.RunAsync();

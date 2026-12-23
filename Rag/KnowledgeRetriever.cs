@@ -7,10 +7,9 @@ internal sealed class KnowledgeRetriever(
 {
     private readonly IRetriever[] strategies = retrievers.ToArray();
 
-    public async Task<List<KnowledgeHit>> RetrieveAsync(ChatMessage question, CancellationToken ct)
+    public async Task<List<KnowledgeHit>> RetrieveAsync(string query, CancellationToken ct)
     {
-        // 纯拍照时网页会自动填入这句占位文字，没有适合检索的题干。
-        if (!options.Enabled || (question.Image != null && question.Content == "请读出图片中的内容，并回答问题。"))
+        if (!options.Enabled || string.IsNullOrWhiteSpace(query))
         {
             return [];
         }
@@ -24,14 +23,14 @@ internal sealed class KnowledgeRetriever(
         var rankings = new List<IReadOnlyList<KnowledgeHit>>();
         foreach (var strategy in strategies)
         {
-            rankings.Add(await strategy.RetrieveAsync(question.Content, ct));
+            rankings.Add(await strategy.RetrieveAsync(query, ct));
         }
 
         // 2. 单路直接使用原排名。多路先融合，再按需结合问题和原文重排。
         var candidates = rankings.Count == 1 ? rankings[0] : fusion!.Fuse(rankings);
         if (reranker != null && candidates.Count > 0)
         {
-            candidates = await reranker.RerankAsync(question.Content, candidates, ct);
+            candidates = await reranker.RerankAsync(query, candidates, ct);
         }
 
         // 3. 最后才限制注入上下文的小节数，保留初排靠后但可能相关的候选项。

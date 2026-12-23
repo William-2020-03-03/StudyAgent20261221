@@ -72,12 +72,13 @@ dotnet run --project tests/AgentChecks.csproj
 
 ## 第二课：一次提问如何使用多个工具
 
-先读 [ToolRegistry.cs](ToolRegistry.cs) 中的 `AgentTool`。它将名称、描述、参数格式和一个 C# 方法关联起来。`Definition` 只包含可发送给模型的说明。`Execute` 是一个委托，类型为 `Func<JsonElement, object>`，接收 JSON 参数并返回工具结果。三个工具的结果类型各不相同。
+[ToolRegistry.cs](ToolRegistry.cs) 中的 `AgentTool` 把名称、描述、参数格式和 C# 方法关联起来。`Definition` 只包含模型能看到的说明。`ExecuteAsync` 的类型是 `Func<JsonElement, CancellationToken, Task<ToolResult>>`。原有三个同步工具继续使用 `Func<JsonElement, object>`，由构造函数用 `Task.FromResult` 包装结果。第四个工具需要等待本地模型和数据库，直接使用异步委托。
 
 | 工具名 | 参数示例 | 结果 |
 | --- | --- | --- |
 | `calculate` | `{"expression":"6*7"}` | 算式和结果 42 |
 | `lookup_word` | `{"word":"curious"}` | 词性、中文释义和英文例句 |
+| `search_knowledge` | `{"query":"星芽花园 三角形花坛 种花"}` | 4.7.4 新增。启用 RAG 时可查本地数学讲义 |
 | `date_math` | `{"date":"today"}` | 运行后端的电脑的本地日期、中英文星期 |
 | `date_math` | `{"date":"2028-02-28","days":1}` | 2028-02-29，星期二，Tuesday。负数表示往前推 |
 | `date_math` | `{"date":"2028-02-28","endDate":"2028-03-01"}` | 相隔 2 个自然日。结束减起始，反过来是 -2，同一天是 0 |
@@ -86,9 +87,9 @@ dotnet run --project tests/AgentChecks.csproj
 
 ### 跟着一次请求打断点
 
-1. 在 [ChatAgent.cs](ChatAgent.cs) 的 `AskModelAsync` 查看 `ToolRegistry.Definitions`。每轮都发送三个工具的说明，模型可以选零个、一个或多个。
-2. 在 `var tool = ToolRegistry.Resolve(call.Function.Name);` 暂停。观察 `round`、`calls.Length`、`call.Id`、`call.Function.Name` 和 `call.Function.Arguments`。按 F10，检查 `tool.Name`。未注册的名称会被拒绝。
-3. 在 `var output = tool.Execute(...);` 按 F11，进入对应的工具方法。执行后检查 `output`。参数错误会作为反馈交给模型，让它有机会修正。工具不会执行模型生成的任意代码。
+1. 在 [ChatAgent.cs](ChatAgent.cs) 的 `AskModelAsync` 查看 `tools`。`Rag.Enabled` 为 `true` 时有四个工具，关闭时只有计算器、词典和日期工具。
+2. 在 `var tool = registry.Resolve(call.Function.Name);` 暂停。观察 `round`、`calls.Length`、`call.Id`、`call.Function.Name` 和 `call.Function.Arguments`。按 F10，检查 `tool.Name`。未注册的名称会被拒绝。
+3. 在 `var result = await tool.ExecuteAsync(...);` 按 F11 进入工具。`result.Output` 给网页和历史记录，`result.ModelContent` 可单独指定交给模型的内容。参数错误也会反馈给模型。
 4. 在下一轮 `AskModelAsync` 之前展开 `messages`。一次模型回复只追加一条 `assistant` 消息，每个请求分别追加一条 `tool` 消息。检查每条消息的 `ToolName` 和 `ToolCallId`。如果模型没有提供 ID，仍按原顺序回传。
 5. 最后在 `return new ChatReply(...)` 查看 `toolRuns`。网页用这个数组显示执行记录，轮次从 1 开始，代码里的 `round` 从 0 开始。原来的 `calculations` 只保留计算器记录。
 
@@ -206,7 +207,7 @@ FROM Memories ORDER BY UpdatedAtUtc DESC;
 1. 在对话 A 输入“我最喜欢英语。我读五年级。以后请分步骤回答。”等待 3.2 的后台任务提交，并确认提取结果。以没有其他记忆的档案为例，预期学科和回答偏好为 `Active`，年级为 `PendingReview`。模型可能漏提取，任务完成也可能没有产生记忆。
 2. 保留 A，**新建对话 B**，问“我最喜欢哪一科？我是几年级？”在同一对话中提问时，历史原文也可能给出答案，难以验证信息来源。
 3. 在 `Program.cs` 的 `var reply = await agent.ReplyAsync(history, memories, cancellationToken);` 打断点。检查 `history.Count` 是否为 1，再展开 `memories` 确认只有已生效的条目。
-4. 在 `ChatAgent.cs` 的 `var systemPrompt = BuildSystemPrompt(memories);` 处按 F11 查看拼接过程。到 `await AskModelAsync(messages, cancellationToken)` 时检查 `messages[0].Content`。上述示例应包含“喜欢的学科：英语”和“回答偏好：分步骤”，不包含“所在年级：五年级”。`messages[1]` 是本次提问。这里可以验证程序送给模型的内容，模型回答是否准确要另外观察。
+4. 在 `ChatAgent.cs` 的 `var systemPrompt = BuildSystemPrompt(memories);` 处按 F11 查看拼接过程。到 `await AskModelAsync(messages, registry.Definitions, cancellationToken)` 时检查 `messages[0].Content`。上述示例应包含“喜欢的学科：英语”和“回答偏好：分步骤”，不包含“所在年级：五年级”。`messages[1]` 是本次提问。这里可以验证程序送给模型的内容，模型回答是否准确要另外观察。
 5. 要做对照实验，可将 [appsettings.json](appsettings.json) 的 `MemoryRetrieval.Enabled` 改为 `false` 后重启，另建对话问同样的问题，检查系统提示词。改回 `true` 后重启即可恢复。这个开关控制读取，`MemoryExtraction.Enabled` 单独控制后台提取和任务创建。两个开关均不删除已有数据。
 
 当前设备共用同一个用户档案，同一网站的不同访问者也会共用这些学习偏好。删除记忆的来源对话后，下一次检索不再读取对应记录。当前对话已有的文字仍按 3.1 的上下文规则发送。
@@ -254,7 +255,7 @@ dotnet run --project experiments/CosineLab -- --embed
 
 ## 第四课 4.5　Basic RAG：用一本数学讲义回答问题
 
-打开网站主项目 `StudyAgent.csproj`，沿用本机 Ollama、Qwen3-VL、Qwen3-Embedding 和 `App_Data/study.db`。不需要另装向量数据库，也不用先运行 CosineLab。网页仍使用原来的输入框，程序在进入 Agent Loop 前主动检索一次。模型仍可以请求使用计算器。
+讲义保存在 [Data/Math.md](Data/Math.md)，向量索引保存在 `App_Data/study.db`。沿用本机 Ollama、Qwen3-VL 和 Qwen3-Embedding。4.5 版每次提问前自动检索，当前 4.7.4 版保留同一套检索算法，改由模型在 Agent Loop 中按需调用。
 
 先想一个问题。“三角形面积怎么算？”单靠模型自己的知识也可能答对。换成下面这个问题，才能看到检索的作用。
 
@@ -267,30 +268,30 @@ dotnet run --project experiments/CosineLab -- --embed
 ```text
 教材 → 按 ## 分节 → 每节的标题和正文 → /api/embed → SQLite KnowledgeChunks
                                                           ↓
-问题 → /api/embed → 问题向量 ──────────────────────→ 逐条计算余弦相似度
+工具参数 query → /api/embed → 查询向量 ─────────────→ 逐条计算余弦相似度
                                                           ↓
-历史对话 + 学习偏好 + 当前问题 + 检索到的教材原文 → /api/chat → 回答
+命中小节的标题和正文 → role=tool → /api/chat → 回答或调用其他工具
 ```
 
 1. **切分**　[MarkdownChunker.Split](Rag/Indexing/MarkdownChunker.cs) 只处理约定格式。第一个二级标题前是书名或前言，每个以 `## ` 开头的标题及其后面的正文组成一块。题干、条件和解答放在同一节，空行不会切断内容。标题 1～60 个字符，正文 1～400 个字符。长度按 C# 字符串长度计算，不是 Token 数。超过限制请手工分节，这个小例子不解析复杂 Markdown。
-2. **建立索引**　[KnowledgeIndex.LoadAsync](Rag/Indexing/KnowledgeIndex.cs) 在首次文字查询时按需建库。程序先把问题向量化以取得实际维度，然后批量向量化教材。每行保存文件名、小节序号、标题、正文、模型名和 JSON 数组。先完成模型推理，再用独立 DbContext 和短事务替换索引。网站启动时的 EF 迁移只建表。
-3. **复用索引**　后续问题仍需生成一个问题向量。对于这本小讲义，程序每次读取文件，检查小节内容、顺序、模型名和向量维度。全部匹配就复用 SQLite 中的向量。修改标题、正文或模型名后，下次文字查询重新生成整本讲义的向量。若替换了同名同维度的模型权重，建议使用新的模型标签，程序无法从名称和维度判断权重是否变化。
+2. **建立索引**　[KnowledgeIndex.LoadAsync](Rag/Indexing/KnowledgeIndex.cs) 在首次调用检索工具时按需建库。程序先把检索词向量化以取得实际维度，然后批量向量化教材。每行保存文件名、小节序号、标题、正文、模型名和 JSON 数组。先完成模型推理，再用独立 DbContext 和短事务替换索引。网站启动时的 EF 迁移只建表。
+3. **复用索引**　每次执行检索都会生成新的查询向量。对于这本小讲义，程序每次读取文件，检查小节内容、顺序、模型名和向量维度。全部匹配就复用 SQLite 中的向量。修改标题、正文或模型名后，下次教材检索重新生成整本讲义的向量。若替换了同名同维度的模型权重，建议使用新的模型标签，程序无法从名称和维度判断权重是否变化。
 4. **检索**　[VectorRetriever.Rank](Rag/Retrieval/Vector/VectorRetriever.cs) 使用 4.2.1 的 `VectorMath.CosineSimilarity` 逐一打分，过滤低于 `MinSimilarity` 的向量结果，按分数降序排列。[KnowledgeRetriever](Rag/KnowledgeRetriever.cs) 在最后截取 `TopK`。SQLite 负责持久化，C# 做精确扫描。它只适用于本例这样的小教材。
-5. **生成**　[ChatAgent.ReplyAsync](ChatAgent.cs) 先组装原有系统提示词和学习偏好，再用 `BuildTextbookContext` 追加命中小节的标题和正文。向量不交给聊天模型。工具循环复用上下文，聊天记录不额外插入教材消息。模型若使用教材，会被要求注明小节原名。最终回答里的文字引用仍有可能出错。
+5. **生成**　[ChatAgent.ReplyAsync](ChatAgent.cs) 将检索工具返回的原文以 `tool` 消息追加到对话。后续轮次可以继续参考这些原文，向量始终留在本地检索层。
 
 ### 检索策略和执行顺序
 
 网站和离线测试都调用 [AddTextbookRag](Rag/RagServiceCollectionExtensions.cs)。当前只注册向量策略。图中的可选阶段默认跳过。
 
 ```text
-ChatAgent
+ChatAgent → ToolRegistry → KnowledgeSearchTool
   └─ KnowledgeRetriever
        ├─ IRetriever（依赖注入容器提供所有已注册的策略）
        │    ├─ VectorRetriever → LocalEmbedder + KnowledgeIndex + VectorMath
        │    └─ KeywordRetriever（预留，未实现）
        ├─ IRankFusion（多路检索时才需要）
        ├─ IReranker（可选，当前未注册）
-       └─ TopK → ChatAgent.BuildTextbookContext
+       └─ TopK → KnowledgeSearchTool → tool 消息
 ```
 
 1. **检索策略**　每个 [IRetriever](Rag/Retrieval/IRetriever.cs) 接收同一个问题，返回自己排好序的 [KnowledgeHit](Rag/KnowledgeHit.cs) 列表。余弦阈值仅用于向量检索。每条命中携带来源和小节序号，便于识别同一版教材里的同一小节。
@@ -299,20 +300,49 @@ ChatAgent
 
 在 [RagChecks.VerifyRankingStagesAsync](tests/RagChecks.cs) 中，模拟向量经过实际余弦计算得到初排。关键词、融合和重排使用测试替身，验证调用顺序和候选范围。网站暂未引入 BM25、RRF 或重排序模型。
 
+## 第四课 4.7.4　Agentic RAG 按需检索
+
+第一次调用 Qwen 时，系统提示词包含工具使用规则和学习偏好，教材原文尚未加入。模型可以直接答题、调用其他工具，或返回下列请求。
+
+```json
+{
+  "function": {
+    "name": "search_knowledge",
+    "arguments": {
+      "query": "星芽花园 三角形花坛 每平方米"
+    }
+  }
+}
+```
+
+[KnowledgeSearchTool](Rag/KnowledgeSearchTool.cs) 只接受一个长度为 1～200 的非空字符串 `query`。它复用 [KnowledgeRetriever](Rag/KnowledgeRetriever.cs)，模型不能指定文件、SQL 或模型地址。模型可结合对话选词，不额外调用一次模型做问题改写。拍照时也由模型决定是否从图中提取文字作为检索词。
+
+### 从页面观察三种决定
+
+每个问题都新建一个对话，观察回答上方的工具记录。以下是预期路径，真实模型可能会选不同的工具。
+
+| 输入 | 观察重点 |
+| --- | --- |
+| 你好！ | 直接回复，无教材检索记录 |
+| 167 × 8 − 36 等于多少？ | 可只用本地计算器，结果 1300 |
+| 按数学讲义，星芽花园的花坛如果每平方米改种 6 株，一共多少株？请查讲义并用计算器验证。 | 先查教材，再用 18 × 7 ÷ 2 × 6 得到 378 株。检查是否沿用了讲义里的旧答案 252 株 |
+
+[ToolRegistry](ToolRegistry.cs) 在每次提问时创建一次。一次提问最多执行两次有效检索，可换词重试。重复检索词会返回提示并复用上下文中已有的结果。无命中或本地向量服务不可用时，工具提示资料不足。原有的三轮工具上限仍然生效。
+
 ### 断点与观察方法
 
 | 断点 | 观察什么 |
 | --- | --- |
-| [VectorRetriever.cs](Rag/Retrieval/Vector/VectorRetriever.cs) 的 `await index.LoadAsync(...)` | `query[0].Length` 是实际问题向量的维度。仅当前问题文字参与检索 |
+| [VectorRetriever.cs](Rag/Retrieval/Vector/VectorRetriever.cs) 的 `await index.LoadAsync(...)` | `query[0].Length` 是实际问题向量的维度。`question` 是模型提交的检索词 |
 | [KnowledgeIndex.cs](Rag/Indexing/KnowledgeIndex.cs) 的 `if (cached != null)` | 第一次 `sections.Count` 为 6，空库下 `stored.Count` 为 0。第二次看是否直接返回缓存 |
 | [VectorRetriever.cs](Rag/Retrieval/Vector/VectorRetriever.cs) 的 `return scored` | 此时可看到全部小节的 `Score`，比较“星芽花园”和“春游租车” |
-| [ChatAgent.cs](ChatAgent.cs) 的 `await AskModelAsync(...)` | 展开 `hits` 和 `messages[0].Content`，查看模型回答前拿到了哪些原文 |
+| [ChatAgent.cs](ChatAgent.cs) 的 `await AskModelAsync(...)` | 比较首次和下一轮 `messages`。可在 `tool` 消息中看到小节标题和正文，`ToolCallId` 对应模型请求中的 ID |
 
-也可以在浏览器开发者工具的 Network 中查看网页 `POST /api/chat` 响应的 `retrievedSections`。这里只记录本轮检索命中的文件名、小节标题和分数，不代表模型真正引用了每一条。它不会写回历史消息。
+在浏览器 Network 中查看 `POST /api/chat` 的 `toolRuns`。查找 `name` 为 `search_knowledge` 的记录，`output.query` 是检索词，`output.sections` 包含来源、小节标题和分数。`retrievedSections` 按调用顺序汇总命中，不能据此判断模型实际引用了哪些小节。SQLite 的工具记录保存摘要，检索工具回传的整段原文不额外写入对话历史。模型生成的答案仍可能引用原文。
 
 **对照实验**　把 [appsettings.json](appsettings.json) 中的 `Rag.Enabled` 改为 `false`，重启并新建对话提问，再改回 `true` 重启并新建对话重复提问。每次用新对话，避免上次答案泄露题目条件。也可以只改讲义第二节，把每平方米 4 株改为 5 株，同步把算式和答案改为 315 株，观察下一次查询如何重建索引。
 
-**限制**　默认 `TopK = 3`，本例限制为 1～3，以给 4096 Token 的上下文留空间，长历史和图片仍可能占满窗口。`MinSimilarity = 0.5` 是初始实验值，不是正确率。若没找到例题，可先看 `scored` 再调阈值。每条文字提问都会多一次本地向量请求，纯拍照的默认提示语会跳过检索。缺少讲义或向量模型不可用时，检索记录警告，普通聊天仍可使用。新建对话可问一个讲义没有的例子，观察模型能否承认资料不足。
+**限制**　默认 `TopK = 3`，本例限制为 1～3，以给 4096 Token 的上下文留空间，长历史和图片仍可能占满窗口。`MinSimilarity = 0.5` 是初始实验值，不是正确率。若没找到例题，可先看 `scored` 再调阈值。未调用检索工具时不会请求向量模型。缺少讲义或向量模型不可用时，检索记录警告，普通聊天仍可使用。新建对话可问一个讲义没有的例子，观察模型能否承认资料不足。
 
 [RagChecks.cs](tests/RagChecks.cs) 提供独立的模拟响应和内存 SQLite 检查。可选运行 `dotnet run --project tests/AgentChecks.csproj`，不需要真实模型。
 

@@ -114,15 +114,23 @@ function describeToolRun({ name, output }) {
     calculate: '本地计算器',
     lookup_word: '英语词典',
     date_math: '日期计算',
+    search_knowledge: '教材检索',
   };
   const label = labels[name] ?? name;
 
   if (output.error) {
-    const word = output.word ? output.word + ' · ' : '';
-    return label + '提示：' + word + output.error;
+    const input = output.query ?? output.word;
+    const prefix = input ? input + ' · ' : '';
+    return label + '提示：' + prefix + output.error;
   }
 
   switch (name) {
+    case 'search_knowledge': {
+      const headings = output.sections.map((section) => {
+        return section.heading;
+      });
+      return `${label}「${output.query}」\n命中小节：${headings.join('、')}`;
+    }
     case 'calculate':
       return `${label}：${output.expression} = ${output.result}`;
     case 'lookup_word':
