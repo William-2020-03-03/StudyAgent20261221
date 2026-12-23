@@ -1,26 +1,20 @@
-using ModelContextProtocol.Client;
-using ModelContextProtocol.Protocol;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
 
+Console.OutputEncoding = new UTF8Encoding(false);
+var displayOptions = new JsonSerializerOptions
+{
+    Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
+};
 var expression = args.Length == 0 ? "167 * 8 - 36" : string.Join(" ", args);
-var serverPath = Path.Combine(AppContext.BaseDirectory, "server", "CalculatorMcpServer.dll");
-if (!File.Exists(serverPath))
-{
-    Console.Error.WriteLine($"找不到服务端，请重新生成客户端项目。预期位置为 {serverPath}");
-    return 1;
-}
-
-// 第一步：描述子进程的启动命令。连接时由 SDK 启动进程并接管标准输入和输出。
-var transport = new StdioClientTransport(new StdioClientTransportOptions
-{
-    Name = "CalculatorMcpServer",
-    Command = "dotnet",
-    Arguments = [serverPath],
-    StandardErrorLines = line => Console.Error.WriteLine($"[Server] {line}")
-});
 
 try
 {
-    await using var client = await McpClient.CreateAsync(transport);
+    // 第一步：连接 STDIO 子进程，网站也使用这个方法。
+    await using var client = await CalculatorConnection.ConnectAsync(
+        line => Console.Error.WriteLine($"[Server] {line}"), CancellationToken.None);
 
     // 第二步：向已连接的服务端请求工具列表（tools/list）。
     var tools = await client.ListToolsAsync();
@@ -28,7 +22,8 @@ try
     foreach (var tool in tools)
     {
         Console.WriteLine($"{tool.Name} — {tool.Description}");
-        Console.WriteLine($"输入参数 {tool.ProtocolTool.InputSchema}");
+        var schema = JsonSerializer.Serialize(tool.ProtocolTool.InputSchema, displayOptions);
+        Console.WriteLine($"输入参数 {schema}");
     }
 
     // 本节由客户端按名称选择工具，后续再交给模型选择。
@@ -45,8 +40,7 @@ try
         ["expression"] = expression
     };
     var result = await client.CallToolAsync(calculator.Name, arguments);
-    var text = string.Join(Environment.NewLine, result.Content.OfType<TextContentBlock>()
-        .Select(block => block.Text));
+    var text = CalculatorConnection.ReadText(result);
 
     if (result.IsError == true)
     {

@@ -22,17 +22,30 @@ internal static class CalculatorTool
         },
         Execute);
 
-    public static Calculation Execute(JsonElement arguments)
+    // 两种执行方式都只接受一个字符串，其他字段不会被转发给服务端。
+    public static string? ReadExpression(JsonElement arguments)
     {
         if (arguments.ValueKind != JsonValueKind.Object ||
             !arguments.TryGetProperty("expression", out var value) ||
             value.ValueKind != JsonValueKind.String ||
             arguments.EnumerateObject().Count() != 1)
         {
-            return new Calculation(null, null, "需要且只接受一个字符串参数 expression。");
+            return null;
         }
 
-        var expression = value.GetString()!;
+        return value.GetString();
+    }
+
+    public static Calculation InvalidArguments => new(null, null, "需要且只接受一个字符串参数 expression。");
+
+    public static Calculation Execute(JsonElement arguments)
+    {
+        var expression = ReadExpression(arguments);
+        if (expression == null)
+        {
+            return InvalidArguments;
+        }
+
         try
         {
             return new Calculation(expression, Calculator.Calculate(expression), null);

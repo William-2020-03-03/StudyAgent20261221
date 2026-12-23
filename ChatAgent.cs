@@ -3,7 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-internal sealed class ChatAgent(HttpClient client, string model, KnowledgeRetriever? knowledge = null)
+internal sealed class ChatAgent(
+    HttpClient client,
+    string model,
+    KnowledgeRetriever? knowledge = null,
+    AgentTool? calculator = null)
 {
     private const int MaxToolRounds = 3;
     private const int MaxCallsPerRound = 4;
@@ -28,7 +32,7 @@ internal sealed class ChatAgent(HttpClient client, string model, KnowledgeRetrie
         CancellationToken cancellationToken)
     {
         // 4.7.4 Agentic RAG：首轮只告诉模型有哪些工具，收到检索请求后才访问教材。
-        var registry = new ToolRegistry(knowledge);
+        var registry = new ToolRegistry(knowledge, calculator ?? CalculatorTool.Tool);
         var systemPrompt = BuildSystemPrompt(memories);
         if (knowledge != null)
         {
@@ -87,7 +91,7 @@ internal sealed class ChatAgent(HttpClient client, string model, KnowledgeRetrie
                 var result = await tool.ExecuteAsync(call.Function.Arguments ?? default, cancellationToken);
 
                 // 检索工具把原文作为 tool 消息交回模型。网页和历史只拿到摘要。
-                toolRuns.Add(new ToolRun(round + 1, tool.Name, call.Id, result.Output));
+                toolRuns.Add(new ToolRun(round + 1, tool.Name, call.Id, result.Output, tool.ViaMcp));
                 messages.Add(new OllamaMessage(
                     "tool",
                     result.ModelContent ?? JsonSerializer.Serialize(result.Output, JsonOptions),
@@ -183,7 +187,7 @@ internal record ChatMessage(string Role, string Content, string? Image);
 
 internal record RetrievedSection(string Source, string Heading, double Score);
 
-internal record ToolRun(int Round, string Name, string? CallId, object Output);
+internal record ToolRun(int Round, string Name, string? CallId, object Output, bool ViaMcp = false);
 
 internal record ChatReply(string Answer, bool Truncated, List<ToolRun> ToolRuns)
 {

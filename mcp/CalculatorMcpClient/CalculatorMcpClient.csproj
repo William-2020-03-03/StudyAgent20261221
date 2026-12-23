@@ -6,20 +6,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
-    <!-- 只建立构建顺序，客户端不引用服务端的 C# 类型。 -->
-    <ProjectReference Include="../CalculatorMcpServer/CalculatorMcpServer.csproj"
-                      ReferenceOutputAssembly="false" />
-  </ItemGroup>
-
-  <!-- 把子进程所需的 DLL、运行时配置和依赖放在独立目录，启动时无需再次编译。 -->
-  <Target Name="CopyCalculatorServer" AfterTargets="Build">
-    <ItemGroup>
-      <ServerFiles Include="../CalculatorMcpServer/bin/$(Configuration)/$(TargetFramework)/**/*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(ServerFiles)"
-          DestinationFolder="$(TargetDir)server/%(RecursiveDir)"
-          SkipUnchangedFiles="true" />
-  </Target>
+  <Import Project="../CalculatorClient.targets" />
 </Project>

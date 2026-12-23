@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol.Protocol;
 
 // 只运行 C# 方法。所有 HTTP 请求都会被 FakeOllama 拦截，绝不连接真实模型。
 var examples = new Dictionary<string, string>
@@ -151,10 +153,67 @@ Check(webReply.GetProperty("toolRuns")[0].GetProperty("output").GetProperty("dat
 await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "unknown")), "不支持的工具");
 await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "search_knowledge")), "不支持的工具");
 await ExpectRejection(new FakeOllama(calculate, calculate, calculate, calculate), "次数过多");
+await CheckMcpCalculatorAsync();
 Console.WriteLine("All offline tool and agent checks passed.");
 await HistoryChecks.RunAsync();
 await MemoryChecks.RunAsync();
 await RagChecks.RunAsync();
+
+// 仅模拟 SDK 返回的数据，不启动网站、Ollama 或 MCP 子进程。
+static async Task CheckMcpCalculatorAsync()
+{
+    await using var adapter = new McpCalculator(NullLogger<McpCalculator>.Instance);
+    var definition = new Tool
+    {
+        Name = "calculate",
+        Description = "测试服务端提供的计算器",
+        InputSchema = Json("""{"type":"object","properties":{"expression":{"type":"string","maxLength":99}},"required":["expression"]}""")
+    };
+    var calls = 0;
+    var tool = adapter.Adapt(definition, (arguments, ct) =>
+    {
+        ct.ThrowIfCancellationRequested();
+        calls++;
+        Check(arguments.Count == 1, "Only the expression reaches MCP");
+        var expression = (string)arguments["expression"]!;
+        var error = expression == "1 / 0";
+        return ValueTask.FromResult(new CallToolResult
+        {
+            IsError = error,
+            Content = [new TextContentBlock { Text = error ? "除数不能为零。" : "1300" }]
+        });
+    });
+
+    var model = new FakeOllama(calculate, answer);
+    using var http = new HttpClient(model) { BaseAddress = new Uri("http://offline.invalid") };
+    var agent = new ChatAgent(http, "test-model", calculator: tool);
+    var reply = await agent.ReplyAsync([new ChatMessage("user", "计算", null)], [], CancellationToken.None);
+    var function = model.Requests[0].GetProperty("tools").EnumerateArray()
+        .Select(t => t.GetProperty("function"))
+        .Single(f => f.GetProperty("name").GetString() == "calculate");
+    Check(function.GetProperty("description").GetString() == definition.Description &&
+        function.GetProperty("parameters").GetProperty("properties").GetProperty("expression")
+            .GetProperty("maxLength").GetInt32() == 99, "Use the discovered MCP definition once");
+    Check(calls == 1 && reply.ToolRuns is [{ ViaMcp: true, Output: Calculation { Expression: "167 * 8 - 36", Result: "1300" } }],
+        "MCP calculator trace");
+    CheckToolMessage(model.Requests[1].GetProperty("messages")[3], "calculate", "call_1", "result", "1300");
+
+    var failed = await tool.ExecuteAsync(Json("""{"expression":"1 / 0"}"""), CancellationToken.None);
+    Check(failed.Output is Calculation { Result: null, Error: "除数不能为零。" }, "MCP tool error");
+    var invalid = await tool.ExecuteAsync(Json("""{"expression":"2+2","extra":true}"""), CancellationToken.None);
+    Check(invalid.Output is Calculation { Error: not null } && calls == 2, "Reject extra arguments before MCP");
+    using var canceled = new CancellationTokenSource();
+    canceled.Cancel();
+    try
+    {
+        await tool.ExecuteAsync(Json("""{"expression":"1+1"}"""), canceled.Token);
+        throw new Exception("Expected cancellation");
+    }
+    catch (OperationCanceledException) when (canceled.IsCancellationRequested)
+    {
+        Check(calls == 2, "MCP cancellation");
+    }
+}
 
 static JsonElement Json(string json)
 {

@@ -1,0 +1,29 @@
+<Project>
+  <!-- 网站和控制台都是 MCP 客户端。两者复用连接代码和同一套服务端构建规则。 -->
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
+    <Compile Include="$(MSBuildThisFileDirectory)CalculatorConnection.cs" Link="Mcp/CalculatorConnection.cs" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)CalculatorMcpServer/CalculatorMcpServer.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- 在服务端生成后再收集文件，首次构建也能复制运行时配置和依赖。 -->
+  <Target Name="CopyCalculatorServer" AfterTargets="Build">
+    <ItemGroup>
+      <ServerFiles Include="$(MSBuildThisFileDirectory)CalculatorMcpServer/bin/$(Configuration)/$(TargetFramework)/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ServerFiles)"
+          DestinationFolder="$(TargetDir)server/%(RecursiveDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishCalculatorServer" BeforeTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ServerPublishFiles Include="$(TargetDir)server/**/*" />
+      <ResolvedFileToPublish Include="@(ServerPublishFiles)">
+        <RelativePath>server/%(ServerPublishFiles.RecursiveDir)%(ServerPublishFiles.Filename)%(ServerPublishFiles.Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>

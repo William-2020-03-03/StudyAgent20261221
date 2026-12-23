@@ -14,7 +14,7 @@ iPhone 浏览器 → 家庭 Wi-Fi → ASP.NET Core（电脑）→ Ollama（同�
 
 先在 [ChatAgent.cs](ChatAgent.cs) 找到 `ReplyAsync`。从浏览器看，孩子点一次发送，网页只请求一次 `/api/chat`。在后端，这一次请求可以和模型对话多轮。
 
-1. **告诉模型有什么工具。** [CalculatorTool.cs](CalculatorTool.cs) 的 `Tool` 描述了工具名 `calculate` 和参数 `expression`。[ChatAgent.cs](ChatAgent.cs) 的 `AskModelAsync` 把注册表中的说明放进发给 Ollama 的 `tools` 数组。模型只接收说明，看不到 C# 源码。
+1. **告诉模型有什么工具。** 从 5.8 起，网站优先从 MCP Server 获取 `calculate` 的说明和参数，离线测试及回退路径可用 [CalculatorTool.cs](CalculatorTool.cs) 的本地定义。[ChatAgent.cs](ChatAgent.cs) 的 `AskModelAsync` 把注册表中的说明放进发给 Ollama 的 `tools` 数组。模型只接收说明，看不到 C# 源码。
 2. **让模型选择。** 模型可以直接返回文字，也可以在 `message.tool_calls` 里请求计算。代码没有根据问题里有没有数字来决定是否调用。模型也可能跳过工具。
 3. **执行请求。** C# 检查工具名和参数，[Calculator.cs](Calculator.cs) 只解析四则运算、括号、小数和正负号。算式最多 120 个字符。计算中间值保留分数，最终结果能在 12 位小数内精确表示时用十进制显示，其余显示约分后的分数。
 4. **把结果交回模型。** 保留带有工具请求的 `assistant` 消息，然后追加一条 `role: "tool"` 的消息。模型再看一次完整对话，给出讲解或继续调用。最多允许三轮，每轮最多四次工具调用。超限时后端停止本次请求。
@@ -66,7 +66,7 @@ dotnet run --project tests/AgentChecks.csproj
    dotnet run --project StudyAgent.csproj --urls http://127.0.0.1:5081
    ```
 
-3. 浏览器打开 [本机学习助手](http://127.0.0.1:5081)，分别新建对话，试试“167 × 8 − 36 等于多少？”和“为什么天空是蓝色的？”。观察回答上方是否有“本地计算器”记录。也可以用浏览器开发者工具查看 `/api/chat` 返回的 `calculations` 数组。数组为空表示该次回答没执行计算器。
+3. 浏览器打开 [本机学习助手](http://127.0.0.1:5081)，分别新建对话，试试“167 × 8 − 36 等于多少？”和“为什么天空是蓝色的？”。观察回答上方是否有“MCP 计算器”或“本地计算器”记录。也可以用浏览器开发者工具查看 `/api/chat` 返回的 `calculations` 数组。数组为空表示该次回答没执行计算器。
 4. 如果数学题没有调用工具，试试明确要求“请使用计算器计算 167 × 8 − 36”。仍无记录时，先检查是否运行了新版，再看 Ollama 返回的 `message.tool_calls`。如果模型只生成了看起来像工具调用的普通文字，后端不会执行它。拍照时要对照原题核对算式，模型可能误读图片或在解释时抄错结果。
 5. 测试结束后，在启动网页的 PowerShell 中按 Ctrl+C。下面的局域网启动方式留给需要手机访问时使用。
 
@@ -299,7 +299,7 @@ ChatAgent → ToolRegistry → KnowledgeSearchTool
 | 输入 | 观察重点 |
 | --- | --- |
 | 你好！ | 直接回复，无教材检索记录 |
-| 167 × 8 − 36 等于多少？ | 可只用本地计算器，结果 1300 |
+| 167 × 8 − 36 等于多少？ | 可只用计算器，结果 1300 |
 | 按数学讲义，星芽花园的花坛如果每平方米改种 6 株，一共多少株？请查讲义并用计算器验证。 | 先查教材，再用 18 × 7 ÷ 2 × 6 得到 378 株。检查是否沿用了讲义里的旧答案 252 株 |
 
 [ToolRegistry](ToolRegistry.cs) 在每次提问时创建一次。一次提问最多执行两次有效检索，可换词重试。重复检索词会返回提示并复用上下文中已有的结果。无命中或本地向量服务不可用时，工具提示资料不足。原有的三轮工具上限仍然生效。
@@ -323,7 +323,7 @@ ChatAgent → ToolRegistry → KnowledgeSearchTool
 
 ## 第五课 5.6　用 STDIO 提供计算器 MCP Server
 
-网站和 MCP Server 各有一个入口，共用根目录的 `Calculator.cs`。本节只实现服务端，网站仍通过原有的 `ToolRegistry` 在进程内计算。
+网站和 MCP Server 各有一个入口，共用根目录的 `Calculator.cs`。下图是 5.6 时的结构。5.8 起网站默认通过 MCP 调用计算器，保留进程内计算作为备用。
 
 ```text
 网站 → CalculatorTool → Calculator.Calculate
@@ -362,7 +362,7 @@ dotnet build .\mcp\CalculatorMcpServer\CalculatorMcpServer.csproj -c Release
 
 ## 第五课 5.7　用 MCP Client 发现并调用计算器
 
-[CalculatorMcpClient](mcp/CalculatorMcpClient/CalculatorMcpClient.csproj) 是独立的 .NET 10 控制台项目，使用官方 `ModelContextProtocol.Core`。本节由 C# 按名称选择工具，网站的 `ToolRegistry` 保持原样。无需启动网站或 Ollama。
+[CalculatorMcpClient](mcp/CalculatorMcpClient/CalculatorMcpClient.csproj) 是独立的 .NET 10 控制台项目，使用官方 `ModelContextProtocol.Core`。本节由 C# 按名称选择工具。无需启动网站或 Ollama。
 
 ```text
 CalculatorMcpClient                         CalculatorMcpServer
@@ -372,15 +372,15 @@ CalculatorMcpClient                         CalculatorMcpServer
   result.Content          ←──────────────── 返回文本结果或工具错误
 ```
 
-**只启动 Client 即可。** 项目中的 `ReferenceOutputAssembly="false"` 让构建系统先生成 Server，同时保持客户端不能直接引用服务端类型。构建完成后，`CopyCalculatorServer` 将服务端文件复制到客户端输出目录下的 `server` 子目录。[Program.cs](mcp/CalculatorMcpClient/Program.cs) 用 `AppContext.BaseDirectory` 定位 DLL，所以不依赖当前工作目录。
+**只启动 Client 即可。** [共用构建规则](mcp/CalculatorClient.targets) 中的 `ReferenceOutputAssembly="false"` 让构建系统先生成 Server，同时保持客户端不能直接引用服务端类型。构建完成后，`CopyCalculatorServer` 将服务端文件复制到客户端输出目录下的 `server` 子目录。[CalculatorConnection.cs](mcp/CalculatorConnection.cs) 用 `AppContext.BaseDirectory` 定位 DLL，所以不依赖当前工作目录。
 
 ### 用 Visual Studio 调试
 
-打开 `mcp/CalculatorMcpClient/CalculatorMcpClient.csproj`，选择 Debug，在客户端 [Program.cs](mcp/CalculatorMcpClient/Program.cs) 依次打断点，按 F5。断点停在语句执行前，按 F10 执行当前行后再看返回值。
+打开 `mcp/CalculatorMcpClient/CalculatorMcpClient.csproj`，选择 Debug。第一个断点在 [CalculatorConnection.cs](mcp/CalculatorConnection.cs)，后两个在客户端 [Program.cs](mcp/CalculatorMcpClient/Program.cs)。按 F5 启动，按 F10 执行当前行后再看返回值。
 
 | 断点位置 | 观察内容 |
 | --- | --- |
-| `McpClient.CreateAsync(transport)` | 查看 `serverPath`。SDK 使用 `dotnet` 和这个 DLL 路径启动子进程，接管它的标准输入和输出。 |
+| `McpClient.CreateAsync(transport, …)` | 查看 `serverPath`。SDK 使用 `dotnet` 和这个 DLL 路径启动子进程，接管它的标准输入和输出。 |
 | `client.ListToolsAsync()` | 执行后展开 `tools[0]`，查看 `Name`、`Description` 和 `ProtocolTool.InputSchema`。 |
 | `client.CallToolAsync(calculator.Name, arguments)` | 调用前查看 `calculator.Name` 与 `arguments["expression"]`。执行后查看 `result.IsError` 和 `result.Content`。 |
 
@@ -397,6 +397,27 @@ dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
 ```
 
 第二条预期得到 `378`。第三条预期收到 `IsError = true` 和“除数不能为零。”，说明服务端收到了调用。若建立连接或发送请求时抛出异常，客户端会输出“MCP 连接或调用失败”，可结合带有 `[Server]` 前缀的标准错误日志排查。
+
+## 第五课 5.8　把 MCP 计算器接入网站的 ToolRegistry
+
+在 Visual Studio 里启动根目录的 **StudyAgent.csproj**，确保本机 Ollama 可用。网站自己充当 MCP Client，无需另开 5.7 的控制台或单独启动 Server。
+
+```text
+首次提问或重连 → GetToolAsync → tools/list → 选出 calculate → Adapt → AgentTool
+每次提问 → ToolRegistry → 把工具定义发给 Qwen
+模型请求 calculate → Resolve → ExecuteAsync → tools/call → Calculation → 模型和网页
+```
+
+1. [Program.cs](Program.cs) 把 [McpCalculator](McpCalculator.cs) 注册为单例。第一次提问会建立 STDIO 连接，哪怕问题无需计算。后续请求复用连接和工具说明。并发初始化由 `SemaphoreSlim` 保护，网站退出时 DI 释放连接。
+2. `GetToolAsync` 只采用服务端返回的 `calculate`。在 `Adapt` 里，`Name`、`Description` 和 `InputSchema` 组成模型看到的说明。委托保存了调用方法，此时还没有发送算式。
+3. [ToolRegistry.cs](ToolRegistry.cs) 每次提问只注册一个计算器，词典、日期和教材检索仍在网站内执行。每次提问的检索状态各自独立。
+4. [ChatAgent.cs](ChatAgent.cs) 按原来的方式执行模型请求的工具。若模型选择计算器，`remote.CallAsync` 向发现该工具的服务端发送算式。工具错误与成功结果都转换成原来的 `Calculation`，沿用原有对话历史和 `tool_call_id`。
+
+在网页中新建对话，输入“请使用计算器计算 167 × 8 − 36”。看到 **MCP 计算器** 和 `1300` 才能确认此次计算走通 MCP。只看到答案时，无法据此判断工具是否执行。
+
+- 连接或发现失败时，网站记录警告，本次提问改用 **本地计算器**，下次提问再尝试连接。旧记录没有 `viaMcp` 字段，仍显示原来的标签。
+- 已发送的调用失败时，适配器把错误交回模型，不会偷偷重算。连接发现和单次调用分别有 30 秒超时。服务端结束后，下次提问重新发现工具。
+- 离线检查中的 `CheckMcpCalculatorAsync` 用模拟回复验证注册、参数、工具错误和结果回传，不会启动子进程。
 
 ## 在新 Windows 电脑上安装
 

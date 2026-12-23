@@ -3,14 +3,17 @@ using System.Text.Json;
 // Output 用于网页和历史记录。工具可另给模型一份临时正文，避免把整段讲义写进历史。
 internal sealed record ToolResult(object Output, string? ModelContent = null);
 
-// 每个工具把“给模型看的说明”和“本机执行的方法”放在一起。
+// 每个工具把“给模型看的说明”和“如何执行”放在一起。
 internal sealed record AgentTool(
     string Name,
     string Description,
     object Parameters,
     Func<JsonElement, CancellationToken, Task<ToolResult>> ExecuteAsync)
 {
-    // 已有的计算器、词典、日期工具仍然是同步函数，统一成可等待的调用方式。
+    // 只用于标注网页和历史记录，不发给模型。
+    public bool ViaMcp { get; init; }
+
+    // 本地同步工具统一包装成可等待的调用方式。
     public AgentTool(string name, string description, object parameters, Func<JsonElement, object> execute)
         : this(name, description, parameters, (args, _) => Task.FromResult(new ToolResult(execute(args))))
     {
@@ -31,18 +34,16 @@ internal sealed record AgentTool(
 
 internal sealed class ToolRegistry
 {
-    private readonly List<AgentTool> tools =
-    [
-        CalculatorTool.Tool,
-        DictionaryTool.Tool,
-        DateTool.Tool
-    ];
+    private readonly List<AgentTool> tools;
 
     public object[] Definitions { get; }
 
     // 每次提问创建一份注册表，检索工具只在本次对话轮次内共享状态。
-    public ToolRegistry(KnowledgeRetriever? knowledge)
+    public ToolRegistry(KnowledgeRetriever? knowledge, AgentTool calculator)
     {
+        // 计算器只占一个位置，避免向模型发送两个同名的 calculate。
+        tools = [calculator, DictionaryTool.Tool, DateTool.Tool];
+
         if (knowledge != null)
         {
             tools.Add(new KnowledgeSearchTool(knowledge).Tool);

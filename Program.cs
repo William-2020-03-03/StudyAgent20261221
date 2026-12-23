@@ -18,6 +18,7 @@ if (rag.Enabled && (rag.TopK is < 1 or > 3 || !double.IsFinite(rag.MinSimilarity
 }
 
 builder.Services.AddTextbookRag(rag);
+builder.Services.AddSingleton<McpCalculator>();
 
 var queueExtraction = builder.Configuration.GetValue("MemoryExtraction:Enabled", true);
 var retrievalEnabled = builder.Configuration.GetValue("MemoryRetrieval:Enabled", true);
@@ -96,6 +97,7 @@ app.MapPost("/api/chat", async (
     ConversationStore store,
     MemoryRetriever retriever,
     KnowledgeRetriever knowledge,
+    McpCalculator calculator,
     IHttpClientFactory factory,
     CancellationToken cancellationToken) =>
 {
@@ -123,7 +125,8 @@ app.MapPost("/api/chat", async (
     try
     {
         var client = factory.CreateClient("ollama");
-        var agent = new ChatAgent(client, model, rag.Enabled ? knowledge : null);
+        var calculatorTool = await calculator.GetToolAsync(cancellationToken);
+        var agent = new ChatAgent(client, model, rag.Enabled ? knowledge : null, calculatorTool);
 
         // 旧客户端不提供 version，保留原来的无状态调用方式。
         if (request.Version == null)

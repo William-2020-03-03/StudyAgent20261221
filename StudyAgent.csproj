@@ -12,4 +12,5 @@
     <Content Update="Data/EnglishWords.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Data/Math.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="mcp/CalculatorClient.targets" />
 </Project>
