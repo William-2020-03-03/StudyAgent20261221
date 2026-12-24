@@ -17,8 +17,9 @@ try
     Console.WriteLine(options.Transport == McpTransport.StreamableHttp
         ? $"MCP 传输方式：Streamable HTTP（{options.Endpoint}）"
         : "MCP 传输方式：STDIO");
-    await using var client = await CalculatorConnection.ConnectAsync(
-        options, line => Console.Error.WriteLine($"[Server] {line}"), CancellationToken.None);
+    var server = McpServerRegistration.Calculator(options);
+    await using var client = await McpClientFactory.ConnectAsync(
+        server, line => Console.Error.WriteLine($"[Server] {line}"), CancellationToken.None);
 
     // 第二步：向已连接的服务端请求工具列表（tools/list）。
     var tools = await client.ListToolsAsync();
@@ -44,7 +45,7 @@ try
         ["expression"] = expression
     };
     var result = await client.CallToolAsync(calculator.Name, arguments);
-    var text = CalculatorConnection.ReadText(result);
+    var text = McpResults.ReadText(result);
 
     if (result.IsError == true)
     {

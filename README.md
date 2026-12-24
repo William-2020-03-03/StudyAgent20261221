@@ -331,8 +331,8 @@ MCP 客户端 → STDIO → CalculatorMcpTools.Calculate → Calculator.Calculat
 ```
 
 1. 打开 [CalculatorMcpServer.csproj](mcp/CalculatorMcpServer/CalculatorMcpServer.csproj)。这是独立的 .NET 10 项目，用 `Compile Include` 链接同一份计算器源码。5.10.4 起同一项目支持 STDIO 和 HTTP，以下示例使用默认的 STDIO。
-2. 打开 [Program.cs](mcp/CalculatorMcpServer/Program.cs)。`AddMcpServer()` 注册官方 SDK，`WithStdioServerTransport()` 从 stdin 读请求、向 stdout 写响应，`WithToolsFromAssembly()` 在当前程序集中查找工具。日志写到 stderr，避免普通文字混进协议消息。
-3. 打开 [CalculatorMcpTools.cs](mcp/CalculatorMcpServer/CalculatorMcpTools.cs)。`[McpServerToolType]` 标出工具类，`[McpServerTool]` 指定公开名称 `calculate`。SDK 根据方法签名和特性生成参数描述。计算器仍会检查实际输入。无效算式或除零会转为 `McpException`，客户端可以据此提示用户或修正参数。
+2. 打开 [StdioServer.cs](mcp/CalculatorMcpServer/Transport/StdioServer.cs) 和 [ServerCapabilities.cs](mcp/CalculatorMcpServer/ServerCapabilities.cs)。`AddMcpServer()` 注册官方 SDK，`WithStdioServerTransport()` 从 stdin 读请求、向 stdout 写响应，`WithToolsFromAssembly()` 在当前程序集中查找工具。日志写到 stderr，避免普通文字混进协议消息。
+3. 打开 [CalculatorMcpTools.cs](mcp/CalculatorMcpServer/Tools/CalculatorMcpTools.cs)。`[McpServerToolType]` 标出工具类，`[McpServerTool]` 指定公开名称 `calculate`。SDK 根据方法签名和特性生成参数描述。计算器仍会检查实际输入。无效算式或除零会转为 `McpException`，客户端可以据此提示用户或修正参数。
 
 在仓库根目录用 PowerShell 编译服务端。
 
@@ -372,19 +372,19 @@ CalculatorMcpClient                         CalculatorMcpServer
   result.Content          ←──────────────── 返回文本结果或工具错误
 ```
 
-**STDIO 模式只启动 Client 即可。** [共用构建规则](mcp/CalculatorClient.targets) 中的 `ReferenceOutputAssembly="false"` 让构建系统先生成 Server，同时保持客户端不能直接引用服务端类型。构建完成后，`CopyCalculatorServer` 将服务端文件复制到客户端输出目录下的 `server` 子目录。[CalculatorConnection.cs](mcp/CalculatorConnection.cs) 用 `AppContext.BaseDirectory` 定位 DLL，所以不依赖当前工作目录。
+**STDIO 模式只启动 Client 即可。** [共用构建规则](mcp/CalculatorClient.targets) 中的 `ReferenceOutputAssembly="false"` 让构建系统先生成 Server，同时保持客户端不能直接引用服务端类型。构建完成后，`CopyCalculatorServer` 将服务端文件复制到客户端输出目录下的 `server` 子目录。[McpServerRegistration.cs](mcp/Client/McpServerRegistration.cs) 用 `AppContext.BaseDirectory` 定位 DLL，所以不依赖当前工作目录。
 
 ### 用 Visual Studio 调试
 
-打开 `mcp/CalculatorMcpClient/CalculatorMcpClient.csproj`，选择 Debug。第一个断点在 [CalculatorConnection.cs](mcp/CalculatorConnection.cs)，后两个在客户端 [Program.cs](mcp/CalculatorMcpClient/Program.cs)。按 F5 启动，按 F10 执行当前行后再看返回值。
+打开 `mcp/CalculatorMcpClient/CalculatorMcpClient.csproj`，选择 Debug。第一个断点在 [McpClientFactory.cs](mcp/Client/McpClientFactory.cs)，后两个在客户端 [Program.cs](mcp/CalculatorMcpClient/Program.cs)。按 F5 启动，按 F10 执行当前行后再看返回值。
 
 | 断点位置 | 观察内容 |
 | --- | --- |
-| `McpClient.CreateAsync(transport, …)` | 查看 `transport` 和 `ServerPath`。STDIO 模式下 SDK 使用 `dotnet` 和这个 DLL 路径启动子进程，接管它的标准输入和输出。 |
+| `McpClient.CreateAsync(transport, …)` | 查看 `transport` 和 `server.StdioAssembly`。STDIO 模式下 SDK 使用 `dotnet` 和这个 DLL 路径启动子进程，接管它的标准输入和输出。 |
 | `client.ListToolsAsync()` | 执行后展开 `tools[0]`，查看 `Name`、`Description` 和 `ProtocolTool.InputSchema`。 |
 | `client.CallToolAsync(calculator.Name, arguments)` | 调用前查看 `calculator.Name` 与 `arguments["expression"]`。执行后查看 `result.IsError` 和 `result.Content`。 |
 
-默认算式为 `167 * 8 - 36`，预期发现 `calculate` 并输出 `167 * 8 - 36 = 1300`。想同时观察服务端时，在第三个断点暂停，附加到命令行包含 `CalculatorMcpServer.dll` 的 `dotnet` 子进程，在 [CalculatorMcpTools.cs](mcp/CalculatorMcpServer/CalculatorMcpTools.cs) 的 `return Calculator.Calculate(expression);` 处打断点，再继续执行。
+默认算式为 `167 * 8 - 36`，预期发现 `calculate` 并输出 `167 * 8 - 36 = 1300`。想同时观察服务端时，在第三个断点暂停，附加到命令行包含 `CalculatorMcpServer.dll` 的 `dotnet` 子进程，在 [CalculatorMcpTools.cs](mcp/CalculatorMcpServer/Tools/CalculatorMcpTools.cs) 的 `return Calculator.Calculate(expression);` 处打断点，再继续执行。
 
 ### 用 PowerShell 更换算式
 
@@ -403,20 +403,20 @@ dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
 在 Visual Studio 里启动根目录的 **StudyAgent.csproj**，确保本机 Ollama 可用。网站自己充当 MCP Client，无需另开 5.7 的控制台。以下步骤使用默认的 STDIO，无需单独启动 Server。
 
 ```text
-首次提问或重连 → GetToolAsync → tools/list → 选出 calculate → Adapt → AgentTool
+首次提问或重连 → GetToolsAsync → tools/list → 选出 calculate → Adapt → AgentTool
 每次提问 → ToolRegistry → 把工具定义发给 Qwen
 模型请求 calculate → Resolve → ExecuteAsync → tools/call → Calculation → 模型和网页
 ```
 
-1. [Program.cs](Program.cs) 把 [McpCalculator](McpCalculator.cs) 注册为单例。第一次提问会建立 STDIO 连接，哪怕问题无需计算。后续请求复用连接和工具说明。并发初始化由 `SemaphoreSlim` 保护，网站退出时 DI 释放连接。
-2. `GetToolAsync` 只采用服务端返回的 `calculate`。在 `Adapt` 里，`Name`、`Description` 和 `InputSchema` 组成模型看到的说明。委托保存了调用方法，此时还没有发送算式。
+1. [Program.cs](Program.cs) 通过 [McpRegistration](McpIntegration/McpRegistration.cs) 把 [McpToolProvider](McpIntegration/McpToolProvider.cs) 注册为单例。第一次提问会建立 STDIO 连接，哪怕问题无需计算。后续请求复用连接和工具说明。并发初始化由 `SemaphoreSlim` 保护，网站退出时 DI 释放连接。
+2. `GetToolsAsync` 只采用服务端返回的 `calculate`。在 `Adapt` 里，`Name`、`Description` 和 `InputSchema` 组成模型看到的说明。委托保存了调用方法，此时还没有发送算式。
 3. [ToolRegistry.cs](ToolRegistry.cs) 每次提问只注册一个计算器，词典、日期和教材检索仍在网站内执行。每次提问的检索状态各自独立。
 4. [ChatAgent.cs](ChatAgent.cs) 按原来的方式执行模型请求的工具。若模型选择计算器，`remote.CallAsync` 向发现该工具的服务端发送算式。工具错误与成功结果都转换成原来的 `Calculation`，沿用原有对话历史和 `tool_call_id`。
 
 在网页中新建对话，输入“请使用计算器计算 167 × 8 − 36”。看到 **MCP 计算器** 和 `1300` 才能确认此次计算走通 MCP。只看到答案时，无法据此判断工具是否执行。
 
 - 连接或发现失败时，网站记录警告，本次提问改用 **本地计算器**，下次提问再尝试连接。旧记录没有 `viaMcp` 字段，仍显示原来的标签。
-- 已发送的调用失败时，适配器把错误交回模型，不会偷偷重算。连接发现和单次调用分别有 30 秒超时。服务端结束后，下次提问重新发现工具。
+- 已发送的调用失败时，适配器把错误交回模型，不会偷偷重算。连接发现和单次调用分别有 30 秒超时。SDK 报告连接结束后，下次提问重新发现工具。HTTP 服务停机可能到调用时才被察觉。
 - 离线检查中的 `CheckMcpCalculatorAsync` 用模拟回复验证注册、参数、工具错误和结果回传，不会启动子进程。
 
 ## 第五课 5.10.4　用配置切换 STDIO 和 Streamable HTTP
@@ -442,9 +442,9 @@ dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
 ### 顺着代码读一遍
 
 1. [McpOptions.cs](mcp/McpOptions.cs) 统一解析并检查配置。拼错模式会直接报错。
-2. [Server 的 Program.cs](mcp/CalculatorMcpServer/Program.cs) 根据模式选择入口。HTTP 分支将 `http://localhost:5100` 用作监听地址，用 `MapMcp("/mcp")` 映射协议路由。计算器不需要跨请求保存会话状态。两种入口都用 `WithToolsFromAssembly()` 发现同一个 [calculate 工具](mcp/CalculatorMcpServer/CalculatorMcpTools.cs)。
-3. [CalculatorConnection.cs](mcp/CalculatorConnection.cs) 的 `CreateTransport` 返回 `StdioClientTransport` 或 `HttpClientTransport`，后者显式指定 `StreamableHttp`。之后的 `McpClient.CreateAsync`、工具发现和调用流程相同。
-4. [McpCalculator.cs](McpCalculator.cs) 只将 `calculate` 接入网站。网页保留每次工具调用的传输方式，切换配置不会改变旧对话的标签。
+2. [Server 的 Program.cs](mcp/CalculatorMcpServer/Program.cs) 根据模式选择入口。HTTP 分支将 `http://localhost:5100` 用作监听地址，用 `MapMcp("/mcp")` 映射协议路由。计算器不需要跨请求保存会话状态。两种入口都用 `WithToolsFromAssembly()` 发现同一个 [calculate 工具](mcp/CalculatorMcpServer/Tools/CalculatorMcpTools.cs)。
+3. [McpClientFactory.cs](mcp/Client/McpClientFactory.cs) 的 `CreateTransport` 返回 `StdioClientTransport` 或 `HttpClientTransport`，后者显式指定 `StreamableHttp`。之后的 `McpClient.CreateAsync`、工具发现和调用流程相同。
+4. [McpRegistration.cs](McpIntegration/McpRegistration.cs) 只将 `calculate` 接入网站。网页保留每次工具调用的传输方式，切换配置不会改变旧对话的标签。
 
 ### 在 Visual Studio 里验证 HTTP
 
@@ -453,6 +453,25 @@ dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
 3. 要从网页验证，确保 Ollama 可用，在另一个窗口启动 [StudyAgent.csproj](StudyAgent.csproj)。新建对话并问“请用计算器算 63 × 13”。预期看到 **MCP 计算器（Streamable HTTP）** 和 `819`。只看到最终答案不能证明模型调用了工具。
 4. 如显示“本地计算器”，检查网站的连接或工具发现警告，确认 Server 已启动、地址一致。HTTP 模式不会自动启动 STDIO 子进程。若调用报错，查看 HTTP 服务端日志。网站原有的连接或发现失败回退机制仍然保留。
 5. 切回 `Stdio` 时，关闭独立 HTTP 服务，修改根配置并重新生成网站。只启动网站，重复提问，预期看到 **MCP 计算器（STDIO）**。
+
+## 第五课 5.12　MCP 架构重构
+
+以“请用计算器算 63 × 13”为例，按下面的顺序读代码。
+
+| 什么时候 | 代码入口 | 这一步负责什么 |
+| --- | --- | --- |
+| 网站配置依赖时 | [McpRegistration](McpIntegration/McpRegistration.cs) | 把服务端配置和允许的适配器配对。当前仅注册计算器，尚未连接。 |
+| 第一次提问时 | [McpToolProvider](McpIntegration/McpToolProvider.cs) → [McpClientManager](McpIntegration/McpClientManager.cs) | 通过工厂建连，执行 `tools/list`。按允许的名称筛选，缓存绑定到当前连接的工具。 |
+| 每次提问时 | [ToolRegistry](ToolRegistry.cs) | 合并 MCP 和本地工具，拒绝重名，给模型发送工具定义。后续提问仍由模型选择。 |
+| 模型要求计算时 | [CalculatorToolAdapter](McpIntegration/CalculatorToolAdapter.cs) | 校验 `expression`，委托 SDK 执行 `tools/call`，将结果转换成原有的 `Calculation`。 |
+| 服务端处理时 | [CalculatorMcpTools](mcp/CalculatorMcpServer/Tools/CalculatorMcpTools.cs) | 执行同一份 C# 计算逻辑并返回 `819`。 |
+
+### 将来改哪里
+
+- **增加同一服务端的工具**。在 Server 的 `Tools/` 中实现，在网站编写 `IMcpToolAdapter` 并加入该服务端的注册列表。只改服务端，网站不会自动开放新工具。
+- **增加第二个服务端**。在 `AddStudyMcp` 中为它提供独立的 `McpServerRegistration` 和适配器，再调一次 `AddMcpTools`。每个服务端有独立的连接和缓存。若采用 STDIO，还需要把对应的服务端程序放入构建输出。当前配置文件只定义计算器。
+- **提供资料或模板**。STDIO 和 HTTP 共用 [ServerCapabilities](mcp/CalculatorMcpServer/ServerCapabilities.cs)。[Resources](mcp/CalculatorMcpServer/Resources/README.md) 和 [Prompts](mcp/CalculatorMcpServer/Prompts/README.md) 已有扫描入口，暂无具体实现。现有 RAG 和系统提示词仍在网站中。
+- **接入 HTTP 身份认证**。客户端的 [OAuth 选项](mcp/Client/McpServerRegistration.cs) 当前为空。[McpHttpSecurity](mcp/CalculatorMcpServer/Security/McpHttpSecurity.cs) 保留来源检查并接入认证、授权中间件，[HttpServer](mcp/CalculatorMcpServer/Transport/HttpServer.cs) 注册了 MCP 授权过滤器。目前未配置令牌校验和强制授权策略，仍允许本机匿名访问。未来如按用户授权，连接和缓存也要按身份隔离。
 
 ## 在新 Windows 电脑上安装
 

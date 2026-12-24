@@ -40,14 +40,23 @@ internal sealed class ToolRegistry
     public object[] Definitions { get; }
 
     // 每次提问创建一份注册表，检索工具只在本次对话轮次内共享状态。
-    public ToolRegistry(KnowledgeRetriever? knowledge, AgentTool calculator)
+    public ToolRegistry(KnowledgeRetriever? knowledge, IReadOnlyList<AgentTool> mcpTools)
     {
-        // 计算器只占一个位置，避免向模型发送两个同名的 calculate。
-        tools = [calculator, DictionaryTool.Tool, DateTool.Tool];
+        tools = [.. mcpTools, DictionaryTool.Tool, DateTool.Tool];
 
         if (knowledge != null)
         {
             tools.Add(new KnowledgeSearchTool(knowledge).Tool);
+        }
+
+        // 模型按名称选择工具。同名时拒绝注册，避免调用错服务。
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tool in tools)
+        {
+            if (!names.Add(tool.Name))
+            {
+                throw new InvalidDataException($"工具名称重复，无法注册 {tool.Name}。");
+            }
         }
 
         Definitions = tools.Select(tool => tool.Definition).ToArray();

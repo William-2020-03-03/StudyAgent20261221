@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -156,6 +157,7 @@ await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "unknown")),
 await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "search_knowledge")), "不支持的工具");
 await ExpectRejection(new FakeOllama(calculate, calculate, calculate, calculate), "次数过多");
 CheckMcpOptions();
+await CheckMcpRegistrationAsync();
 await CheckMcpCalculatorAsync(McpTransport.Stdio);
 await CheckMcpCalculatorAsync(McpTransport.StreamableHttp);
 Console.WriteLine("All offline tool and agent checks passed.");
@@ -174,13 +176,15 @@ static void CheckMcpOptions()
 
     using var config = new ConfigurationManager();
     var stdio = McpOptions.FromConfiguration(config);
-    Check(CalculatorConnection.CreateTransport(stdio, _ => { }) is StdioClientTransport, "Default STDIO");
+    Check(McpClientFactory.CreateTransport(McpServerRegistration.Calculator(stdio), _ => { })
+        is StdioClientTransport, "Default STDIO");
 
     config["Mcp:Transport"] = "StreamableHttp";
     config["Mcp:Endpoint"] = "http://127.0.0.1:5111/mcp";
     var http = McpOptions.FromConfiguration(config);
     Check(http.Endpoint.Port == 5111 &&
-        CalculatorConnection.CreateTransport(http, _ => { }) is HttpClientTransport, "HTTP endpoint selection");
+        McpClientFactory.CreateTransport(McpServerRegistration.Calculator(http), _ => { })
+            is HttpClientTransport, "HTTP endpoint selection");
 
     foreach (var (name, address) in new[]
     {
@@ -203,11 +207,23 @@ static void CheckMcpOptions()
     }
 }
 
+// 解析网站的真实 DI 配置。只有 GetToolsAsync 才能触发连接。
+static async Task CheckMcpRegistrationAsync()
+{
+    using var configuration = new ConfigurationManager();
+    var services = new ServiceCollection();
+    services.AddLogging();
+    services.AddStudyMcp(configuration);
+    await using var container = services.BuildServiceProvider(validateScopes: true);
+    var provider = container.GetServices<McpToolProvider>().Single();
+    Check(ReferenceEquals(provider, container.GetRequiredService<McpToolProvider>()), "One provider per server");
+}
+
 // 仅模拟 SDK 返回的数据，不启动网站、Ollama 或 MCP 子进程。
 static async Task CheckMcpCalculatorAsync(McpTransport transport)
 {
     var settings = new McpOptions(transport, new Uri("http://localhost:5100/mcp"));
-    await using var adapter = new McpCalculator(NullLogger<McpCalculator>.Instance, settings);
+    var adapter = new CalculatorToolAdapter(NullLogger<CalculatorToolAdapter>.Instance);
     var definition = new Tool
     {
         Name = "calculate",
@@ -215,7 +231,7 @@ static async Task CheckMcpCalculatorAsync(McpTransport transport)
         InputSchema = Json("""{"type":"object","properties":{"expression":{"type":"string","maxLength":99}},"required":["expression"]}""")
     };
     var calls = 0;
-    var tool = adapter.Adapt(definition, (arguments, ct) =>
+    var remote = new RemoteTool(definition, (arguments, ct) =>
     {
         ct.ThrowIfCancellationRequested();
         calls++;
@@ -229,9 +245,21 @@ static async Task CheckMcpCalculatorAsync(McpTransport transport)
         });
     });
 
+    var unknown = new RemoteTool(new Tool { Name = "unknown", InputSchema = definition.InputSchema },
+        (_, _) => throw new Exception("Unexpected tool call"));
+    var source = new FakeMcpSource { Tools = [unknown, remote] };
+    await using var provider = new McpToolProvider(McpServerRegistration.Calculator(settings),
+        source, [adapter], NullLogger<McpToolProvider>.Instance);
+
+    var requests = await Task.WhenAll(provider.GetToolsAsync(CancellationToken.None),
+        provider.GetToolsAsync(CancellationToken.None));
+    var tool = requests[0].Single();
+    Check(tool.Name == "calculate" && ReferenceEquals(tool, requests[1].Single()) &&
+        source.Discoveries == 1 && calls == 0, "Cache only allowed tools without invoking them");
+
     var model = new FakeOllama(calculate, answer);
     using var http = new HttpClient(model) { BaseAddress = new Uri("http://offline.invalid") };
-    var agent = new ChatAgent(http, "test-model", calculator: tool);
+    var agent = new ChatAgent(http, "test-model", mcpTools: requests[0]);
     var reply = await agent.ReplyAsync([new ChatMessage("user", "计算", null)], [], CancellationToken.None);
     var function = model.Requests[0].GetProperty("tools").EnumerateArray()
         .Select(t => t.GetProperty("function"))
@@ -258,6 +286,27 @@ static async Task CheckMcpCalculatorAsync(McpTransport transport)
     catch (OperationCanceledException) when (canceled.IsCancellationRequested)
     {
         Check(calls == 2, "MCP cancellation");
+    }
+
+    await source.DisconnectAsync();
+    source.Tools = [unknown];
+    var fallback = await provider.GetToolsAsync(CancellationToken.None);
+    Check(fallback.Single() == CalculatorTool.Tool && !source.IsConnected, "Missing calculator uses local fallback");
+
+    source.Tools = [remote with { CallAsync = (_, _) => throw new IOException("offline") }];
+    var recovered = (await provider.GetToolsAsync(CancellationToken.None)).Single();
+    Check(recovered.ViaMcp && source.Discoveries == 3, "Reconnect without caching the fallback");
+    var failure = await recovered.ExecuteAsync(Json("""{"expression":"1+1"}"""), CancellationToken.None);
+    Check(failure.Output is Calculation { Error: not null, Result: null }, "Do not replay failed calls locally");
+
+    try
+    {
+        _ = new ToolRegistry(null, [tool, recovered]);
+        throw new Exception("Expected duplicate tool name rejection");
+    }
+    catch (InvalidDataException ex) when (ex.Message.Contains("calculate"))
+    {
+        // 不允许两个服务以同一个名字向模型公开工具。
     }
 }
 

@@ -18,8 +18,7 @@ if (rag.Enabled && (rag.TopK is < 1 or > 3 || !double.IsFinite(rag.MinSimilarity
 }
 
 builder.Services.AddTextbookRag(rag);
-builder.Services.AddSingleton(McpOptions.FromConfiguration(builder.Configuration));
-builder.Services.AddSingleton<McpCalculator>();
+builder.Services.AddStudyMcp(builder.Configuration);
 
 var queueExtraction = builder.Configuration.GetValue("MemoryExtraction:Enabled", true);
 var retrievalEnabled = builder.Configuration.GetValue("MemoryRetrieval:Enabled", true);
@@ -98,7 +97,7 @@ app.MapPost("/api/chat", async (
     ConversationStore store,
     MemoryRetriever retriever,
     KnowledgeRetriever knowledge,
-    McpCalculator calculator,
+    [Microsoft.AspNetCore.Mvc.FromServices] IEnumerable<McpToolProvider> providers,
     IHttpClientFactory factory,
     CancellationToken cancellationToken) =>
 {
@@ -126,8 +125,13 @@ app.MapPost("/api/chat", async (
     try
     {
         var client = factory.CreateClient("ollama");
-        var calculatorTool = await calculator.GetToolAsync(cancellationToken);
-        var agent = new ChatAgent(client, model, rag.Enabled ? knowledge : null, calculatorTool);
+        var mcpTools = new List<AgentTool>();
+        foreach (var provider in providers)
+        {
+            mcpTools.AddRange(await provider.GetToolsAsync(cancellationToken));
+        }
+
+        var agent = new ChatAgent(client, model, rag.Enabled ? knowledge : null, mcpTools);
 
         // 旧客户端不提供 version，保留原来的无状态调用方式。
         if (request.Version == null)

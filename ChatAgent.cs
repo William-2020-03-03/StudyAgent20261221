@@ -7,7 +7,7 @@ internal sealed class ChatAgent(
     HttpClient client,
     string model,
     KnowledgeRetriever? knowledge = null,
-    AgentTool? calculator = null)
+    IReadOnlyList<AgentTool>? mcpTools = null)
 {
     private const int MaxToolRounds = 3;
     private const int MaxCallsPerRound = 4;
@@ -32,7 +32,7 @@ internal sealed class ChatAgent(
         CancellationToken cancellationToken)
     {
         // 4.7.4 Agentic RAG：首轮只告诉模型有哪些工具，收到检索请求后才访问教材。
-        var registry = new ToolRegistry(knowledge, calculator ?? CalculatorTool.Tool);
+        var registry = new ToolRegistry(knowledge, mcpTools ?? [CalculatorTool.Tool]);
         var systemPrompt = BuildSystemPrompt(memories);
         if (knowledge != null)
         {

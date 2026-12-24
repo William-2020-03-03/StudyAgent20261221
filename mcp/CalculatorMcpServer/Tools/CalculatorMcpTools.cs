@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
+// 两种传输共用这个工具，工具本身不依赖 HTTP 或标准输入输出。
 [McpServerToolType]
 public static class CalculatorMcpTools
 {
