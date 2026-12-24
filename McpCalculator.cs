@@ -2,8 +2,8 @@ using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-// 网站共享一条 STDIO 连接。每次提问仍有自己的 ToolRegistry 和对话状态。
-internal sealed class McpCalculator(ILogger<McpCalculator> logger) : IAsyncDisposable
+// 网站复用 MCP 客户端。每次提问仍有自己的 ToolRegistry 和对话状态。
+internal sealed class McpCalculator(ILogger<McpCalculator> logger, McpOptions options) : IAsyncDisposable
 {
     private readonly SemaphoreSlim connectionLock = new(1, 1);
     private McpClient? client;
@@ -11,7 +11,7 @@ internal sealed class McpCalculator(ILogger<McpCalculator> logger) : IAsyncDispo
 
     public async Task<AgentTool> GetToolAsync(CancellationToken cancellationToken)
     {
-        // 两个页面同时首次提问时，只启动一个服务端进程。
+        // 两个页面同时首次提问时，只初始化一次客户端。
         await connectionLock.WaitAsync(cancellationToken);
         try
         {
@@ -23,7 +23,7 @@ internal sealed class McpCalculator(ILogger<McpCalculator> logger) : IAsyncDispo
             await DisconnectAsync();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
-            client = await CalculatorConnection.ConnectAsync(
+            client = await CalculatorConnection.ConnectAsync(options,
                 line => logger.LogDebug("Calculator MCP: {Line}", line), timeout.Token);
 
             // tools/list 可以返回多个工具。只允许这个服务端提供 calculate。
@@ -59,7 +59,7 @@ internal sealed class McpCalculator(ILogger<McpCalculator> logger) : IAsyncDispo
             definition.InputSchema,
             ExecuteAsync)
         {
-            ViaMcp = true
+            McpTransport = options.Transport.ToString()
         };
 
         async Task<ToolResult> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken)

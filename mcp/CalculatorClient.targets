@@ -3,25 +3,29 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
     <Compile Include="$(MSBuildThisFileDirectory)CalculatorConnection.cs" Link="Mcp/CalculatorConnection.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)McpOptions.cs" Link="Mcp/McpOptions.cs" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)CalculatorMcpServer/CalculatorMcpServer.csproj"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <!-- 在服务端生成后再收集文件，首次构建也能复制运行时配置和依赖。 -->
-  <Target Name="CopyCalculatorServer" AfterTargets="Build">
+  <Target Name="CollectCalculatorServer">
     <ItemGroup>
       <ServerFiles Include="$(MSBuildThisFileDirectory)CalculatorMcpServer/bin/$(Configuration)/$(TargetFramework)/**/*" />
     </ItemGroup>
+  </Target>
+
+  <Target Name="CopyCalculatorServer" AfterTargets="Build" DependsOnTargets="CollectCalculatorServer">
     <Copy SourceFiles="@(ServerFiles)"
           DestinationFolder="$(TargetDir)server/%(RecursiveDir)"
           SkipUnchangedFiles="true" />
   </Target>
 
-  <Target Name="PublishCalculatorServer" BeforeTargets="ComputeFilesToPublish">
+  <!-- 发布只取当前 Server 输出，不把客户端 server/ 中上次构建残留的旧 DLL 一起打包。 -->
+  <Target Name="PublishCalculatorServer" BeforeTargets="ComputeFilesToPublish" DependsOnTargets="CollectCalculatorServer">
     <ItemGroup>
-      <ServerPublishFiles Include="$(TargetDir)server/**/*" />
-      <ResolvedFileToPublish Include="@(ServerPublishFiles)">
-        <RelativePath>server/%(ServerPublishFiles.RecursiveDir)%(ServerPublishFiles.Filename)%(ServerPublishFiles.Extension)</RelativePath>
+      <ResolvedFileToPublish Include="@(ServerFiles)">
+        <RelativePath>server/%(ServerFiles.RecursiveDir)%(ServerFiles.Filename)%(ServerFiles.Extension)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>

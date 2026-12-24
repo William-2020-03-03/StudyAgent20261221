@@ -11,7 +11,8 @@ internal sealed record AgentTool(
     Func<JsonElement, CancellationToken, Task<ToolResult>> ExecuteAsync)
 {
     // 只用于标注网页和历史记录，不发给模型。
-    public bool ViaMcp { get; init; }
+    public string? McpTransport { get; init; }
+    public bool ViaMcp => McpTransport != null;
 
     // 本地同步工具统一包装成可等待的调用方式。
     public AgentTool(string name, string description, object parameters, Func<JsonElement, object> execute)

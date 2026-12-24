@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
 // 只运行 C# 方法。所有 HTTP 请求都会被 FakeOllama 拦截，绝不连接真实模型。
@@ -153,16 +155,59 @@ Check(webReply.GetProperty("toolRuns")[0].GetProperty("output").GetProperty("dat
 await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "unknown")), "不支持的工具");
 await ExpectRejection(new FakeOllama(calculate.Replace("calculate", "search_knowledge")), "不支持的工具");
 await ExpectRejection(new FakeOllama(calculate, calculate, calculate, calculate), "次数过多");
-await CheckMcpCalculatorAsync();
+CheckMcpOptions();
+await CheckMcpCalculatorAsync(McpTransport.Stdio);
+await CheckMcpCalculatorAsync(McpTransport.StreamableHttp);
 Console.WriteLine("All offline tool and agent checks passed.");
 await HistoryChecks.RunAsync();
 await MemoryChecks.RunAsync();
 await RagChecks.RunAsync();
 
-// 仅模拟 SDK 返回的数据，不启动网站、Ollama 或 MCP 子进程。
-static async Task CheckMcpCalculatorAsync()
+// 只构造传输对象，不调用 ConnectAsync，不创建进程或发送 HTTP 请求。
+static void CheckMcpOptions()
 {
-    await using var adapter = new McpCalculator(NullLogger<McpCalculator>.Instance);
+    // 控制台和服务端通过输出目录加载配置，网站则使用应用配置。
+    var settings = McpOptions.LoadFromOutput();
+    using var website = new ConfigurationManager();
+    website.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"));
+    Check(settings == McpOptions.FromConfiguration(website), "Same MCP configuration across entry points");
+
+    using var config = new ConfigurationManager();
+    var stdio = McpOptions.FromConfiguration(config);
+    Check(CalculatorConnection.CreateTransport(stdio, _ => { }) is StdioClientTransport, "Default STDIO");
+
+    config["Mcp:Transport"] = "StreamableHttp";
+    config["Mcp:Endpoint"] = "http://127.0.0.1:5111/mcp";
+    var http = McpOptions.FromConfiguration(config);
+    Check(http.Endpoint.Port == 5111 &&
+        CalculatorConnection.CreateTransport(http, _ => { }) is HttpClientTransport, "HTTP endpoint selection");
+
+    foreach (var (name, address) in new[]
+    {
+        ("Sse", "http://localhost:5100/mcp"),
+        ("StreamableHttp", "http://0.0.0.0:5100/mcp"),
+        ("StreamableHttp", "http://localhost:5100/wrong")
+    })
+    {
+        config["Mcp:Transport"] = name;
+        config["Mcp:Endpoint"] = address;
+        try
+        {
+            McpOptions.FromConfiguration(config);
+            throw new Exception("Expected invalid MCP configuration");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("Mcp:"))
+        {
+            // 非法配置应在启动时直接报错。
+        }
+    }
+}
+
+// 仅模拟 SDK 返回的数据，不启动网站、Ollama 或 MCP 子进程。
+static async Task CheckMcpCalculatorAsync(McpTransport transport)
+{
+    var settings = new McpOptions(transport, new Uri("http://localhost:5100/mcp"));
+    await using var adapter = new McpCalculator(NullLogger<McpCalculator>.Instance, settings);
     var definition = new Tool
     {
         Name = "calculate",
@@ -196,6 +241,7 @@ static async Task CheckMcpCalculatorAsync()
             .GetProperty("maxLength").GetInt32() == 99, "Use the discovered MCP definition once");
     Check(calls == 1 && reply.ToolRuns is [{ ViaMcp: true, Output: Calculation { Expression: "167 * 8 - 36", Result: "1300" } }],
         "MCP calculator trace");
+    Check(reply.ToolRuns.Single().McpTransport == transport.ToString(), "Show selected MCP transport");
     CheckToolMessage(model.Requests[1].GetProperty("messages")[3], "calculate", "call_1", "result", "1300");
 
     var failed = await tool.ExecuteAsync(Json("""{"expression":"1 / 0"}"""), CancellationToken.None);

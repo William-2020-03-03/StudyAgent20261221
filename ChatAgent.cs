@@ -91,7 +91,8 @@ internal sealed class ChatAgent(
                 var result = await tool.ExecuteAsync(call.Function.Arguments ?? default, cancellationToken);
 
                 // 检索工具把原文作为 tool 消息交回模型。网页和历史只拿到摘要。
-                toolRuns.Add(new ToolRun(round + 1, tool.Name, call.Id, result.Output, tool.ViaMcp));
+                toolRuns.Add(new ToolRun(
+                    round + 1, tool.Name, call.Id, result.Output, tool.ViaMcp, tool.McpTransport));
                 messages.Add(new OllamaMessage(
                     "tool",
                     result.ModelContent ?? JsonSerializer.Serialize(result.Output, JsonOptions),
@@ -187,7 +188,13 @@ internal record ChatMessage(string Role, string Content, string? Image);
 
 internal record RetrievedSection(string Source, string Heading, double Score);
 
-internal record ToolRun(int Round, string Name, string? CallId, object Output, bool ViaMcp = false);
+internal record ToolRun(
+    int Round,
+    string Name,
+    string? CallId,
+    object Output,
+    bool ViaMcp = false,
+    string? McpTransport = null);
 
 internal record ChatReply(string Answer, bool Truncated, List<ToolRun> ToolRuns)
 {

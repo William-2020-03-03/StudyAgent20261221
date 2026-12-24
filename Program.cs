@@ -18,6 +18,7 @@ if (rag.Enabled && (rag.TopK is < 1 or > 3 || !double.IsFinite(rag.MinSimilarity
 }
 
 builder.Services.AddTextbookRag(rag);
+builder.Services.AddSingleton(McpOptions.FromConfiguration(builder.Configuration));
 builder.Services.AddSingleton<McpCalculator>();
 
 var queueExtraction = builder.Configuration.GetValue("MemoryExtraction:Enabled", true);

@@ -109,9 +109,11 @@ async function deleteChat() {
   });
 }
 
-function describeToolRun({ name, output, viaMcp }) {
+function describeToolRun({ name, output, viaMcp, mcpTransport }) {
+  const transport = { Stdio: 'STDIO', StreamableHttp: 'Streamable HTTP' }[mcpTransport];
+  const mcpLabel = transport ? `MCP 计算器（${transport}）` : 'MCP 计算器';
   const labels = {
-    calculate: viaMcp ? 'MCP 计算器' : '本地计算器',
+    calculate: viaMcp ? mcpLabel : '本地计算器',
     lookup_word: '英语词典',
     date_math: '日期计算',
     search_knowledge: '教材检索',

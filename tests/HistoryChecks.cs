@@ -38,7 +38,7 @@ internal static class HistoryChecks
         var ct = CancellationToken.None;
         var photo = new ChatMessage("user", "图上有几个苹果？", "TEST_PHOTO_MUST_NOT_PERSIST");
         var reply = new ChatReply("有 7 个。", true,
-            [new ToolRun(1, "calculate", "call1", new Calculation("4+3", "7", null), ViaMcp: true)]);
+            [new ToolRun(1, "calculate", "call1", new Calculation("4+3", "7", null), true, "StreamableHttp")]);
         ConversationInfo first;
 
         await using (var db = new StudyDbContext(options))
@@ -66,7 +66,12 @@ internal static class HistoryChecks
         Check(!json.GetRawText().Contains(photo.Image!), "Photo absent from history");
         var output = json.GetProperty("messages")[1].GetProperty("toolRuns")[0].GetProperty("output");
         Check(output.GetProperty("result").GetString() == "7", "Tool result restored");
-        Check(restored.Messages[1].ToolRuns.Single().ViaMcp, "MCP origin restored");
+        Check(restored.Messages[1].ToolRuns.Single() is { ViaMcp: true, McpTransport: "StreamableHttp" },
+            "MCP origin and transport restored");
+        var legacyRun = JsonSerializer.Deserialize<ToolRun>(
+            """{"round":1,"name":"calculate","output":{"result":"7"},"viaMcp":true}""",
+            JsonSerializerOptions.Web);
+        Check(legacyRun is { ViaMcp: true, McpTransport: null }, "Keep pre-HTTP MCP history readable");
 
         var other = new ConversationStore(reopened, 2);
         Check((await other.ListAsync(ct)).Count == 0, "Private list");

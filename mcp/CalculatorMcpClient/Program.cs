@@ -12,9 +12,13 @@ var expression = args.Length == 0 ? "167 * 8 - 36" : string.Join(" ", args);
 
 try
 {
-    // 第一步：连接 STDIO 子进程，网站也使用这个方法。
+    // 第一步：按配置连接。后续工具发现和调用与传输方式无关。
+    var options = McpOptions.LoadFromOutput();
+    Console.WriteLine(options.Transport == McpTransport.StreamableHttp
+        ? $"MCP 传输方式：Streamable HTTP（{options.Endpoint}）"
+        : "MCP 传输方式：STDIO");
     await using var client = await CalculatorConnection.ConnectAsync(
-        line => Console.Error.WriteLine($"[Server] {line}"), CancellationToken.None);
+        options, line => Console.Error.WriteLine($"[Server] {line}"), CancellationToken.None);
 
     // 第二步：向已连接的服务端请求工具列表（tools/list）。
     var tools = await client.ListToolsAsync();
