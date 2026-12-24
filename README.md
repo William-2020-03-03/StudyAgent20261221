@@ -1,5 +1,7 @@
 # 小小学习助手
 
+**换电脑或接手开发**，请先看 [项目交接指南](HANDOFF.md)，里面有当前启动顺序、架构图、Visual Studio 断点和验证题。下文按学习阶段记录，部分早期示例使用 STDIO。
+
 一个给小学五年级孩子使用的本地 AI 问答网页。支持多轮文字提问、选择或拍摄图片，并在同一浏览器页面中切换对话。后端使用 ASP.NET Core，通过本机 Ollama 调用 Qwen3-VL 模型。
 
 ## 工作原理
@@ -330,7 +332,7 @@ ChatAgent → ToolRegistry → KnowledgeSearchTool
 MCP 客户端 → STDIO → CalculatorMcpTools.Calculate → Calculator.Calculate
 ```
 
-1. 打开 [CalculatorMcpServer.csproj](mcp/CalculatorMcpServer/CalculatorMcpServer.csproj)。这是独立的 .NET 10 项目，用 `Compile Include` 链接同一份计算器源码。5.10.4 起同一项目支持 STDIO 和 HTTP，以下示例使用默认的 STDIO。
+1. 打开 [CalculatorMcpServer.csproj](mcp/CalculatorMcpServer/CalculatorMcpServer.csproj)。这是独立的 .NET 10 项目，用 `Compile Include` 链接同一份计算器源码。5.10.4 起同一项目支持 STDIO 和 HTTP。做 5.6～5.8 的 STDIO 实验前，先把根目录 [appsettings.json](appsettings.json) 的 `Mcp.Transport` 设为 `Stdio` 并重新生成。
 2. 打开 [StdioServer.cs](mcp/CalculatorMcpServer/Transport/StdioServer.cs) 和 [ServerCapabilities.cs](mcp/CalculatorMcpServer/ServerCapabilities.cs)。`AddMcpServer()` 注册官方 SDK，`WithStdioServerTransport()` 从 stdin 读请求、向 stdout 写响应，`WithToolsFromAssembly()` 在当前程序集中查找工具。日志写到 stderr，避免普通文字混进协议消息。
 3. 打开 [CalculatorMcpTools.cs](mcp/CalculatorMcpServer/Tools/CalculatorMcpTools.cs)。`[McpServerToolType]` 标出工具类，`[McpServerTool]` 指定公开名称 `calculate`。SDK 根据方法签名和特性生成参数描述。计算器仍会检查实际输入。无效算式或除零会转为 `McpException`，客户端可以据此提示用户或修正参数。
 
@@ -400,7 +402,7 @@ dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
 
 ## 第五课 5.8　把 MCP 计算器接入网站的 ToolRegistry
 
-在 Visual Studio 里启动根目录的 **StudyAgent.csproj**，确保本机 Ollama 可用。网站自己充当 MCP Client，无需另开 5.7 的控制台。以下步骤使用默认的 STDIO，无需单独启动 Server。
+在 Visual Studio 里启动根目录的 **StudyAgent.csproj**，确保本机 Ollama 可用。网站自己充当 MCP Client，无需另开 5.7 的控制台。以下步骤假设已切换到 STDIO，无需单独启动 Server。保留仓库中的 HTTP 配置时，先按 [交接指南](HANDOFF.md) 启动 Server。
 
 ```text
 首次提问或重连 → GetToolsAsync → tools/list → 选出 calculate → Adapt → AgentTool
@@ -421,7 +423,7 @@ dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
 
 ## 第五课 5.10.4　用配置切换 STDIO 和 Streamable HTTP
 
-只编辑仓库根目录的 [appsettings.json](appsettings.json)。默认保留 `Stdio`。要使用 HTTP，将其中的 `Mcp` 节改成下面这样，其他配置保持不变。
+只编辑仓库根目录的 [appsettings.json](appsettings.json)。当前仓库使用下方的 `StreamableHttp` 配置。省略传输模式时，代码默认选择 `Stdio`。
 
 ```json
 {
@@ -494,7 +496,7 @@ dotnet run --project .\mcp\CalculatorMcpClient -- "1 / 0"
 
 ## 启动网页
 
-确保 Ollama 已启动，然后打开 PowerShell：
+确保 Ollama 已启动。如果保留 `StreamableHttp`，先按 [交接指南](HANDOFF.md) 启动计算器服务。以下命令适合在可信家庭网络内用手机访问。仅在电脑上体验时，优先使用交接指南中的回环地址。
 
 ```powershell
 cd C:\AIStudy\StudyAgent20261221
